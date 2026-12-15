@@ -1,0 +1,74 @@
+# Reusable — Lightweight Node.js PR / Feature Branch Check
+#
+# Used by ci-pr-notification.yml on feat-*, fix-*, chore-* branches and PRs.
+# No Docker, no ECR, no Cosign. Fast feedback for developers.
+#
+# Stages:
+#   1. ESLint        — lint (--max-warnings 0)
+#   2. Jest          — unit tests + coverage
+#   3. SonarCloud    — SAST + code quality + coverage analysis
+#   4. npm audit     — fail on HIGH/CRITICAL vulnerabilities
+
+name: Reusable — Node.js PR Check (no Docker)
+
+on:
+  workflow_call:
+    inputs:
+      service-name:
+        required: true
+        type: string
+      service-dir:
+        required: true
+        type: string
+      node-version:
+        required: false
+        type: string
+        default: "22"
+    secrets:
+      SONAR_TOKEN:
+        description: "SonarCloud token"
+        required: false
+
+jobs:
+  pr-check:
+    name: Check ${{ inputs.service-name }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.service-dir }}/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ${{ inputs.service-dir }}
+        run: npm ci
+
+      - name: ESLint
+        working-directory: ${{ inputs.service-dir }}
+        run: npx eslint . --max-warnings 0
+
+      - name: Unit tests
+        working-directory: ${{ inputs.service-dir }}
+        run: npm test -- --coverage --runInBand
+
+      - name: SonarCloud scan
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "${SONAR_TOKEN}" ]; then
+            npx --yes sonarqube-scanner
+          else
+            echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
+          fi
+
+      - name: npm audit
+        working-directory: ${{ inputs.service-dir }}
+        run: npm audit --audit-level=high

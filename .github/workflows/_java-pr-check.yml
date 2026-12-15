@@ -1,0 +1,91 @@
+# Reusable — Lightweight Java PR / Feature Branch Check
+#
+# Used by ci-pr-<service>.yml workflows on feat-*, fix-*, chore-* branches and PRs.
+# Intentionally stops before Docker — no image build, no ECR push, no Cosign.
+# Goal: fast feedback (~5 min) for developers without burning ECR storage or runner time.
+#
+# Stages:
+#   1. Maven verify  — unit/integration tests + JaCoCo coverage
+#   2. SonarCloud    — SAST + code quality + coverage analysis
+#   3. OWASP Dep Chk — CVSS >= 7.0 reported (non-blocking)
+
+name: Reusable — Java PR Check (no Docker)
+
+on:
+  workflow_call:
+    inputs:
+      service-name:
+        required: true
+        type: string
+      service-dir:
+        required: true
+        type: string
+      needs-database:
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      NVD_API_KEY:
+        description: "NIST NVD API key — higher rate limits + faster OWASP NVD updates"
+        required: false
+      SONAR_TOKEN:
+        description: "SonarCloud token"
+        required: false
+
+jobs:
+  pr-check:
+    name: Check ${{ inputs.service-name }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: pharma
+          POSTGRES_USER: pharma
+          POSTGRES_PASSWORD: pharma
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Maven verify
+        working-directory: ${{ inputs.service-dir }}
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/pharma
+          SPRING_DATASOURCE_USERNAME: pharma
+          SPRING_DATASOURCE_PASSWORD: pharma
+        run: mvn --batch-mode --update-snapshots verify
+
+      - name: SonarCloud scan
+        working-directory: ${{ inputs.service-dir }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "${SONAR_TOKEN}" ]; then
+            mvn --batch-mode sonar:sonar
+          else
+            echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
+          fi
+
+      - name: OWASP dependency check
+        continue-on-error: true
+        working-directory: ${{ inputs.service-dir }}
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          mvn --batch-mode org.owasp:dependency-check-maven:12.1.0:check \
+            -DnvdApiKey="${NVD_API_KEY}"
