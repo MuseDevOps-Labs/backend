@@ -76,7 +76,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ -n "${SONAR_TOKEN}" ]; then
-            mvn --batch-mode sonar:sonar
+            mvn --batch-mode sonar:sonar -Dsonar.host.url=https://sonarcloud.io
           else
             echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
           fi
