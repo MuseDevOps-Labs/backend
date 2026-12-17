@@ -102,12 +102,23 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_ORG: ${{ vars.SONAR_ORG }}
+          SONAR_PROJECT_KEY_BACKEND: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
-          if [ -n "${SONAR_TOKEN}" ]; then
-            mvn --batch-mode sonar:sonar
-          else
+          if [ -z "${SONAR_TOKEN}" ]; then
             echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
+            exit 0
           fi
+
+          if [ -z "${SONAR_ORG}" ] || [ -z "${SONAR_PROJECT_KEY_BACKEND}" ]; then
+            echo "::error::SONAR_ORG and SONAR_PROJECT_KEY_BACKEND must be configured for SonarCloud."
+            exit 1
+          fi
+
+          mvn --batch-mode sonar:sonar \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.organization="${SONAR_ORG}" \
+            -Dsonar.projectKey="${SONAR_PROJECT_KEY_BACKEND}"
 
       - name: OWASP dependency check
         continue-on-error: true
