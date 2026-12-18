@@ -179,6 +179,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ inputs.aws-region }}
+          role-session-name: GitHubActions
 
       # --------------------------------------------------
       # 5. Login to ECR
