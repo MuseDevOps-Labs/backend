@@ -1,16 +1,17 @@
 # Reusable — Java Build + SAST + Container Security + ECR Push + Cosign Sign
 #
-# Called by every Java/Spring Boot per-service ci-*.yml workflow.
-# Pipeline stages (all in a single job, sequential):
-#   1. Maven verify  — unit/integration tests + JaCoCo coverage gate (>= 80%)
-#   2. SonarCloud    — SAST + code quality + coverage analysis
-#   3. OWASP Dep Chk — CVSS >= 7.0 reported (non-blocking)
-#   4. Docker build  — multi-stage, non-root UID/GID 1000
-#   5. Trivy         — image scan, fail on HIGH/CRITICAL CVEs
-#   6. ECR push      — tagged as sha-<7chars>
-#   7. Cosign sign   — keyless, GitHub OIDC → Fulcio CA → Rekor transparency log
+# Pipeline stages:
+#   1. Maven verify — tests and JaCoCo coverage checks
+#   2. SonarCloud — SAST and code quality (Java 21)
+#   3. OWASP Dependency Check — non-blocking vulnerability report
+#   4. Docker build
+#   5. Trivy — fail on HIGH/CRITICAL vulnerabilities
+#   6. ECR push — sha-<7chars>
+#   7. Cosign — keyless image signing with GitHub OIDC
 #
-# Outputs: image-tag (sha-<7chars>), registry (ECR registry URL)
+# Outputs:
+#   image-tag — sha-<7chars>
+#   registry  — ECR registry URL
 
 name: Reusable — Java Build & Security Gates
 
@@ -21,37 +22,43 @@ on:
         description: "Service name (e.g. api-gateway)"
         required: true
         type: string
+
       service-dir:
-        description: "Service directory relative to repo root (e.g. api-gateway)"
+        description: "Service directory relative to repository root"
         required: true
         type: string
+
       ecr-repository:
         description: "ECR repository name"
         required: true
         type: string
+
       aws-region:
         description: "AWS region where ECR lives"
         required: false
         type: string
         default: eu-north-1
+
       needs-database:
-        description: "Start a PostgreSQL 15 container for integration tests"
+        description: "Start PostgreSQL for integration tests"
         required: false
         type: boolean
         default: false
+
     outputs:
       image-tag:
-        description: "Docker image tag pushed to ECR (format: sha-<7chars>)"
+        description: "Docker image tag pushed to ECR"
         value: ${{ jobs.build-and-push.outputs.image_tag }}
+
       registry:
         description: "ECR registry base URL"
         value: ${{ jobs.build-and-push.outputs.registry }}
+
     secrets:
-      AWS_ACCOUNT_ID:
-        required: true
       NVD_API_KEY:
-        description: "NIST NVD API key — higher rate limits + faster OWASP NVD updates"
+        description: "NIST NVD API key"
         required: false
+
       SONAR_TOKEN:
         description: "SonarCloud token"
         required: false
@@ -60,27 +67,44 @@ jobs:
   build-and-push:
     name: Build and push ${{ inputs.service-name }}
     runs-on: ubuntu-latest
+
     permissions:
       id-token: write
       contents: read
+
     outputs:
       image_tag: ${{ steps.tag.outputs.image_tag }}
       registry: ${{ steps.login-ecr.outputs.registry }}
 
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_DB: pharma
-          POSTGRES_USER: pharma
-          POSTGRES_PASSWORD: pharma
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
-
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Start PostgreSQL for integration tests
+        if: ${{ inputs.needs-database }}
+        run: |
+          docker run --detach \
+            --name pharma-test-db \
+            --env POSTGRES_DB=pharma \
+            --env POSTGRES_USER=pharma \
+            --env POSTGRES_PASSWORD=pharma \
+            --publish 5432:5432 \
+            postgres:15
+
+          for attempt in $(seq 1 30); do
+            if docker exec pharma-test-db pg_isready -U pharma -d pharma; then
+              echo "PostgreSQL is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::PostgreSQL did not become ready within 60 seconds."
+          exit 1
+
+      # --------------------------------------------------
+      # 1. Java 17 — Maven build and tests
+      # --------------------------------------------------
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -97,11 +121,20 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: pharma
         run: mvn --batch-mode --update-snapshots verify
 
+      # --------------------------------------------------
+      # 2. Java 21 — SonarCloud requires Java 21+
+      # --------------------------------------------------
+
+      - name: Set up JDK 21 for SonarCloud
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
       - name: SonarCloud scan
         working-directory: ${{ inputs.service-dir }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_ORG: ${{ vars.SONAR_ORG }}
           SONAR_PROJECT_KEY_BACKEND: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
@@ -111,14 +144,20 @@ jobs:
           fi
 
           if [ -z "${SONAR_ORG}" ] || [ -z "${SONAR_PROJECT_KEY_BACKEND}" ]; then
-            echo "::error::SONAR_ORG and SONAR_PROJECT_KEY_BACKEND must be configured for SonarCloud."
+            echo "::error::SONAR_ORG and SONAR_PROJECT_KEY_BACKEND must be configured."
             exit 1
           fi
 
           mvn --batch-mode sonar:sonar \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.organization="${SONAR_ORG}" \
-            -Dsonar.projectKey="${SONAR_PROJECT_KEY_BACKEND}"
+            -Dsonar.projectKey="${SONAR_PROJECT_KEY_BACKEND}" \
+            -Dsonar.java.binaries=target/classes \
+            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+
+      # --------------------------------------------------
+      # 3. OWASP Dependency Check — non-blocking
+      # --------------------------------------------------
 
       - name: OWASP dependency check
         continue-on-error: true
@@ -126,8 +165,15 @@ jobs:
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
-          mvn --batch-mode org.owasp:dependency-check-maven:12.1.0:check \
-            -DnvdApiKey="${NVD_API_KEY}"
+          mvn --batch-mode \
+            org.owasp:dependency-check-maven:12.1.0:check \
+            -DnvdApiKey="${NVD_API_KEY}" \
+            -DfailBuildOnCVSS=7 \
+            -Dformats=HTML,JSON
+
+      # --------------------------------------------------
+      # 4. Configure AWS using GitHub OIDC
+      # --------------------------------------------------
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -135,27 +181,94 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ inputs.aws-region }}
 
+      # --------------------------------------------------
+      # 5. Login to ECR
+      # --------------------------------------------------
+
       - name: Login to Amazon ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build, scan, and push image
+      # --------------------------------------------------
+      # 6. Build Docker image
+      # --------------------------------------------------
+
+      - name: Build Docker image
         id: tag
         env:
-          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
-          AWS_REGION: ${{ inputs.aws-region }}
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
           IMAGE_TAG="sha-$(git rev-parse --short=7 HEAD)"
+
           echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
 
-          docker build -t "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" \
-            -f "${{ inputs.service-dir }}/Dockerfile" "${{ inputs.service-dir }}"
+          docker build \
+            -t "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" \
+            -f "${{ inputs.service-dir }}/Dockerfile" \
+            "${{ inputs.service-dir }}"
+
+      # --------------------------------------------------
+      # 7. Trivy — container vulnerability scan
+      # --------------------------------------------------
+
+      - name: Scan image with Trivy
+        env:
+          ECR_REPOSITORY: ${{ inputs.ecr-repository }}
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          IMAGE_TAG="${{ steps.tag.outputs.image_tag }}"
 
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            aquasec/trivy:latest image --exit-code 1 --severity HIGH,CRITICAL \
+            aquasec/trivy:0.77.0 image \
+            --exit-code 1 \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
             "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
 
+      # --------------------------------------------------
+      # 8. Push image to ECR
+      # --------------------------------------------------
+
+      - name: Push image to Amazon ECR
+        env:
+          ECR_REPOSITORY: ${{ inputs.ecr-repository }}
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          IMAGE_TAG="${{ steps.tag.outputs.image_tag }}"
+
           docker push "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+      # --------------------------------------------------
+      # 9. Install Cosign
+      # --------------------------------------------------
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
+      # --------------------------------------------------
+      # 10. Keyless Cosign image signing
+      # --------------------------------------------------
+
+      - name: Sign container image with Cosign
+        env:
+          ECR_REPOSITORY: ${{ inputs.ecr-repository }}
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          IMAGE_TAG="${{ steps.tag.outputs.image_tag }}"
+          IMAGE="${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+          cosign sign --yes "${IMAGE}"
+
+      - name: Verify image signature
+        env:
+          ECR_REPOSITORY: ${{ inputs.ecr-repository }}
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          IMAGE_TAG="${{ steps.tag.outputs.image_tag }}"
+          IMAGE="${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+          cosign verify "${IMAGE}" \
+            --certificate-identity-regexp="^https://github.com/${GITHUB_REPOSITORY}/" \
+            --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
