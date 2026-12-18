@@ -55,10 +55,6 @@ on:
         value: ${{ jobs.build-and-push.outputs.registry }}
 
     secrets:
-      NVD_API_KEY:
-        description: "NIST NVD API key"
-        required: false
-
       SONAR_TOKEN:
         description: "SonarCloud token"
         required: false
@@ -156,16 +152,22 @@ jobs:
       # 3. OWASP Dependency Check — non-blocking
       # --------------------------------------------------
 
+      - name: Cache OWASP Dependency-Check database
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: dependency-check-${{ runner.os }}-v12
+          restore-keys: |
+            dependency-check-${{ runner.os }}-
+
       - name: OWASP dependency check
         continue-on-error: true
         working-directory: ${{ inputs.service-dir }}
-        env:
-          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
           mvn --batch-mode \
             org.owasp:dependency-check-maven:12.1.0:check \
-            -DnvdApiKey="${NVD_API_KEY}" \
             -DfailBuildOnCVSS=7 \
+            -DossindexAnalyzerEnabled=false \
             -Dformats=HTML,JSON
 
       # --------------------------------------------------
