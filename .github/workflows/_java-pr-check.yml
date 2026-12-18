@@ -121,6 +121,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Verify Java 21 for SonarCloud
+        run: |
+          java -version
+          mvn -version
+          echo "JAVA_HOME=$JAVA_HOME"
+
       - name: SonarCloud scan
         working-directory: ${{ inputs.service-dir }}
         env:
@@ -138,7 +144,8 @@ jobs:
             exit 1
           fi
 
-          mvn --batch-mode org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+          mvn --batch-mode \
+            org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.organization="$SONAR_ORG" \
             -Dsonar.projectKey="$SONAR_PROJECT_KEY_BACKEND" \
