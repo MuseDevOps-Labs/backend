@@ -127,28 +127,23 @@ jobs:
           mvn -version
           echo "JAVA_HOME=$JAVA_HOME"
 
-      - name: SonarCloud scan
+      - name: SonarCloud analysis
         working-directory: ${{ inputs.service-dir }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_ORG: ${{ vars.SONAR_ORG }}
-          SONAR_PROJECT_KEY_BACKEND: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
-          if [ -z "$SONAR_TOKEN" ]; then
-            echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
-            exit 0
-          fi
-
-          if [ -z "$SONAR_ORG" ] || [ -z "$SONAR_PROJECT_KEY_BACKEND" ]; then
-            echo "::error::SonarCloud organization or project key is missing."
-            exit 1
-          fi
+          test -n "$SONAR_TOKEN" || { echo "SONAR_TOKEN is missing"; exit 1; }
+          test -n "$SONAR_ORG" || { echo "SONAR_ORG is missing"; exit 1; }
+          test -n "$SONAR_PROJECT_KEY" || { echo "SONAR_PROJECT_KEY is missing"; exit 1; }
 
           mvn --batch-mode \
-            org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+            org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.organization="$SONAR_ORG" \
-            -Dsonar.projectKey="$SONAR_PROJECT_KEY_BACKEND" \
+            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+            -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.java.binaries=target/classes \
             -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
 
