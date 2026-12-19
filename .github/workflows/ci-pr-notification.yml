@@ -8,7 +8,7 @@ on:
       - ".github/workflows/ci-pr-notification.yml"
       - ".github/workflows/_node-pr-check.yml"
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - "notification-service/**"
       - ".github/workflows/_node-pr-check.yml"

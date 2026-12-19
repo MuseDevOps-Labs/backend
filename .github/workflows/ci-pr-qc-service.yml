@@ -8,7 +8,7 @@ on:
       - ".github/workflows/ci-pr-qc-service.yml"
       - ".github/workflows/_java-pr-check.yml"
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - "qc-service/**"
       - ".github/workflows/_java-pr-check.yml"

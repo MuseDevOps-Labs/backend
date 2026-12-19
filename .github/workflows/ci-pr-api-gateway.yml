@@ -11,7 +11,7 @@ on:
       - ".github/workflows/ci-pr-api-gateway.yml"
       - ".github/workflows/_java-pr-check.yml"
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - "api-gateway/**"
       - ".github/workflows/_java-pr-check.yml"
