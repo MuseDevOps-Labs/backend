@@ -17,6 +17,12 @@ on:
       - ".github/workflows/ci-api-gateway.yml"
       - ".github/workflows/_java-build.yml"
   workflow_dispatch:
+    inputs:
+      diagnostic_only:
+        description: Run build and Dependency-Check without publishing or deploying
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -40,6 +46,7 @@ jobs:
       ecr-repository: api-gateway
       aws-region: eu-north-1
       needs-database: false
+      diagnostic_only: ${{ github.event_name == 'workflow_dispatch' && inputs.diagnostic_only }}
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
@@ -47,6 +54,7 @@ jobs:
   # ── 2. Deploy to DEV (direct commit — ArgoCD auto-syncs) ──────────────────
   deploy-dev:
     name: "🚀 Deploy api-gateway → DEV"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.diagnostic_only != true }}
     needs: build
     runs-on: ubuntu-latest
     environment: dev

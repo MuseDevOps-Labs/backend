@@ -45,37 +45,38 @@ on:
         type: boolean
         default: false
 
+      diagnostic_only:
+        description: "Run build and security checks without publishing or signing"
+        required: false
+        type: boolean
+        default: false
+
     outputs:
       image-tag:
         description: "Docker image tag pushed to ECR"
-        value: ${{ jobs.build-and-push.outputs.image_tag }}
+        value: ${{ jobs.publish.outputs.image_tag }}
 
       registry:
         description: "ECR registry base URL"
-        value: ${{ jobs.build-and-push.outputs.registry }}
+        value: ${{ jobs.publish.outputs.registry }}
 
     secrets:
       SONAR_TOKEN:
         description: "SonarCloud token"
-        required: false
+        required: true
       NVD_API_KEY:
         description: "NIST NVD API key"
         required: false
 
 jobs:
-  build-and-push:
+  build-and-security:
     name: 🏗️ Build & Security Gates (${{ inputs.service-name }})
     runs-on: ubuntu-latest
     env:
       MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5 -Dmaven.artifact.threads=1"
 
     permissions:
-      id-token: write
       contents: read
-
-    outputs:
-      image_tag: ${{ steps.tag.outputs.image_tag }}
-      registry: ${{ steps.login-ecr.outputs.registry }}
 
     steps:
       - name: Checkout source
@@ -162,8 +163,8 @@ jobs:
           SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
           if [ -z "$SONAR_TOKEN" ]; then
-            echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
-            exit 0
+            echo "::error::SONAR_TOKEN is not configured; cannot run the required SonarCloud SAST scan."
+            exit 1
           fi
 
           if [ -z "$SONAR_ORG" ] || [ -z "$SONAR_PROJECT_KEY" ]; then
@@ -194,14 +195,30 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v3-${{ steps.cache-date.outputs.date }}
           restore-keys: |
-            owasp-nvd-${{ runner.os }}-dc12.1.0-v2-
+            owasp-nvd-${{ runner.os }}-dc12.1.0-v3-
 
       - name: Validate NVD API key and connectivity
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/nvd-api-preflight.sh"
+
+      - name: Update NVD vulnerability database
+        id: nvd-update
+        working-directory: ${{ inputs.service-dir }}
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
+            mvn --batch-mode --no-transfer-progress \
+            org.owasp:dependency-check-maven:12.1.0:update-only \
+            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
+            -DnvdApiDelay=6000 \
+            -DnvdMaxRetryCount=20 \
+            -DnvdApiResultsPerPage=2000 \
+            -DnvdValidForHours=24 \
+            -DdataDirectory="${HOME}/.owasp/dependency-check-data"
 
       - name: 🛡️ Dependency Scan — OWASP
         id: dependency-check
@@ -210,12 +227,15 @@ jobs:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         shell: bash
         run: |
+          rm -f target/dependency-check-report.html target/dependency-check-report.json
+
           if bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
-            mvn --batch-mode \
+            mvn --batch-mode --no-transfer-progress \
             org.owasp:dependency-check-maven:12.1.0:check \
             -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
-            -DnvdApiDelay=5000 \
-            -DnvdMaxRetryCount=10 \
+            -DnvdApiDelay=6000 \
+            -DnvdMaxRetryCount=20 \
+            -DnvdApiResultsPerPage=2000 \
             -DnvdValidForHours=24 \
             -DfailBuildOnCVSS=7 \
             -DossindexAnalyzerEnabled=false \
@@ -235,16 +255,73 @@ jobs:
 
           exit "$scan_status"
 
+      - name: Upload application JAR for publishing
+        if: ${{ success() && !inputs.diagnostic_only }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.service-name }}-application-jar
+          path: ${{ inputs.service-dir }}/target/*.jar
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload Dependency-Check reports
+        if: ${{ always() && inputs.diagnostic_only }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-check-${{ inputs.service-name }}-${{ github.run_id }}
+          path: |
+            ${{ inputs.service-dir }}/target/dependency-check-report.html
+            ${{ inputs.service-dir }}/target/dependency-check-report.json
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Save updated OWASP Dependency-Check database
-        if: ${{ always() && steps.dependency-check.outputs.database_ready == 'true' && steps.nvd-cache.outputs.cache-hit != 'true' }}
+        if: ${{ always() && steps.nvd-update.outcome == 'success' && steps.nvd-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v3-${{ steps.cache-date.outputs.date }}
 
-      # --------------------------------------------------
-      # 4. Configure AWS using GitHub OIDC
-      # --------------------------------------------------
+      - name: 📝 Diagnostic Build Summary
+        if: ${{ always() && inputs.diagnostic_only }}
+        env:
+          SERVICE_NAME: ${{ inputs.service-name }}
+        run: |
+          printf 'Build & Security Gates (%s) / Build · SAST · Scan (%s) diagnostic summary\n' \
+            "$SERVICE_NAME" "$SERVICE_NAME" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: 📤 Publish & Sign (${{ inputs.service-name }})
+    if: ${{ !inputs.diagnostic_only }}
+    needs: build-and-security
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write
+      contents: read
+
+    outputs:
+      image_tag: ${{ steps.tag.outputs.image_tag }}
+      registry: ${{ steps.login-ecr.outputs.registry }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Download application JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.service-name }}-application-jar
+          path: ${{ inputs.service-dir }}/target
+
+      - name: Validate AWS OIDC role variable
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          if [[ -z "$AWS_ROLE_ARN" ]]; then
+            echo "::error::Required Actions variable AWS_ROLE_ARN is not configured for this repository or organization."
+            exit 1
+          fi
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -253,17 +330,9 @@ jobs:
           aws-region: ${{ inputs.aws-region }}
           role-session-name: GitHubActions
 
-      # --------------------------------------------------
-      # 5. Login to ECR
-      # --------------------------------------------------
-
       - name: Login to Amazon ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
-
-      # --------------------------------------------------
-      # 6. Build Docker image
-      # --------------------------------------------------
 
       - name: 🐳 Docker Build
         id: tag
@@ -280,10 +349,6 @@ jobs:
             -f "${{ inputs.service-dir }}/Dockerfile" \
             "${{ inputs.service-dir }}"
 
-      # --------------------------------------------------
-      # 7. Trivy — container vulnerability scan
-      # --------------------------------------------------
-
       - name: 🛡️ Container Scan — Trivy
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
@@ -299,10 +364,6 @@ jobs:
             --ignore-unfixed \
             "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
 
-      # --------------------------------------------------
-      # 8. Push image to ECR
-      # --------------------------------------------------
-
       - name: 📤 Push to Amazon ECR
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
@@ -312,16 +373,8 @@ jobs:
 
           docker push "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
 
-      # --------------------------------------------------
-      # 9. Install Cosign
-      # --------------------------------------------------
-
       - name: Install Cosign
         uses: sigstore/cosign-installer@v3
-
-      # --------------------------------------------------
-      # 10. Keyless Cosign image signing
-      # --------------------------------------------------
 
       - name: 🔏 Sign Image — Cosign
         env:
