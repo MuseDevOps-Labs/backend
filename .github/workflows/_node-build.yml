@@ -111,6 +111,15 @@ jobs:
         working-directory: ${{ inputs.service-dir }}
         run: npm audit --audit-level=high
 
+      - name: Validate AWS OIDC role variable
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          if [[ -z "$AWS_ROLE_ARN" ]]; then
+            echo "::error::Required Actions variable AWS_ROLE_ARN is not configured for this repository or organization."
+            exit 1
+          fi
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
