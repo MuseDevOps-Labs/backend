@@ -54,6 +54,7 @@ zen-pharma-backend/
         ├── _node-pr-check.yml     ← Reusable: lightweight Node PR check
         ├── ci-<service>.yml       ← Full build + DEV deploy (8 files)
         ├── ci-pr-<service>.yml    ← Feature branch check (8 files)
+        ├── ci-pr-java-security.yml ← One sequential OWASP scan for all Java services
         ├── promote-qa.yml         ← Manual QA promotion
         └── promote-prod.yml       ← Manual PROD promotion trigger
 ```
@@ -66,7 +67,7 @@ Every push to `develop` or `release/**` runs the full pipeline for the changed s
 
 Java services run Maven verify, optional SonarCloud analysis, and blocking OWASP Dependency-Check (CVSS >= 7). Database-backed services use an isolated PostgreSQL sidecar; qc-service uses its configured in-memory H2 database. Images are built, scanned by Trivy for HIGH/CRITICAL findings, pushed to ECR with a `sha-<7chars>` tag, signed with keyless Cosign, then promoted to DEV through the GitOps values file.
 
-The notification service runs `npm ci`, ESLint, Jest, `npm audit` (HIGH and above), Docker build, Trivy, ECR push, and Cosign signing. Feature branch pushes and pull requests run service checks without building or pushing images. SonarCloud is skipped when `SONAR_TOKEN` is not configured.
+The notification service runs `npm ci`, ESLint, Jest, `npm audit` (HIGH and above), Docker build, Trivy, ECR push, and Cosign signing. Feature branch pushes and pull requests run service checks without building or pushing images. Java Dependency-Check runs once per pull request and scans all seven Java services sequentially, avoiding concurrent NVD updates. SonarCloud is skipped when `SONAR_TOKEN` is not configured.
 
 QA promotion is started manually with `promote-qa.yml` and opens a GitOps pull request using the image tag currently in DEV. PROD promotion is also manual and copies the tag from QA; ArgoCD production sync remains manual.
 
@@ -145,7 +146,7 @@ Set in **Settings → Secrets and variables → Actions**:
 | Secret | Description |
 |---|---|
 | `GITOPS_TOKEN` | GitHub token with `contents: write` and `pull requests: write` on the GitOps repository |
-| `NVD_API_KEY` | NIST NVD API key for OWASP Dependency-Check (optional; improves update performance) |
+| `NVD_API_KEY` | Required NIST NVD API key for the Java OWASP Dependency-Check scan |
 | `SONAR_TOKEN` | SonarCloud token (optional; enables SonarCloud analysis) |
 
 | Variable | Value |

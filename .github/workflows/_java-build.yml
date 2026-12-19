@@ -172,26 +172,89 @@ jobs:
         id: cache-date
         run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache OWASP Dependency-Check database
-        uses: actions/cache@v4
+      - name: Restore OWASP Dependency-Check database
+        id: nvd-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-v12-${{ steps.cache-date.outputs.date }}
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
           restore-keys: |
-            owasp-nvd-${{ runner.os }}-v12-
+            owasp-nvd-${{ runner.os }}-dc12.1.0-v2-
+
+      - name: Validate NVD API key and connectivity
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "$NVD_API_KEY" ]]; then
+            echo "::error::NVD_API_KEY is missing from GitHub Actions secrets."
+            exit 1
+          fi
+
+          response_file="${RUNNER_TEMP}/nvd-api-probe.json"
+          if ! http_status="$(curl --silent --show-error \
+            --connect-timeout 15 \
+            --max-time 60 \
+            --retry 5 \
+            --retry-delay 3 \
+            --retry-max-time 90 \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
+            --header "apiKey: ${NVD_API_KEY}" \
+            'https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=1')"; then
+            echo "::error::NVD API preflight failed after retries."
+            exit 1
+          fi
+
+          if [[ "$http_status" != "200" ]]; then
+            echo "::error::NVD API returned HTTP ${http_status}; check the NVD_API_KEY secret and NVD availability."
+            exit 1
+          fi
+
+          if ! jq -e '(.vulnerabilities | type) == "array"' "$response_file" >/dev/null; then
+            echo "::error::NVD API returned an invalid response; check the NVD_API_KEY secret and NVD availability."
+            exit 1
+          fi
+
+          echo "NVD API key and response validated."
 
       - name: OWASP dependency check
+        id: dependency-check
         working-directory: ${{ inputs.service-dir }}
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        shell: bash
         run: |
-          mvn --batch-mode \
+          if mvn --batch-mode \
             org.owasp:dependency-check-maven:12.1.0:check \
-            -DnvdApiKey="${NVD_API_KEY}" \
+            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
+            -DnvdApiDelay=5000 \
+            -DnvdMaxRetryCount=10 \
+            -DnvdValidForHours=24 \
             -DfailBuildOnCVSS=7 \
             -DossindexAnalyzerEnabled=false \
             -Dformats=HTML,JSON \
-            -DdataDirectory="${HOME}/.owasp/dependency-check-data"
+            -DdataDirectory="${HOME}/.owasp/dependency-check-data"; then
+            scan_status=0
+          else
+            scan_status=$?
+          fi
+
+          if [[ -s "target/dependency-check-report.json" ]]; then
+            echo "database_ready=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$scan_status" -eq 0 ]]; then
+            echo "::error::Dependency-Check completed without producing its JSON report."
+            exit 1
+          fi
+
+          exit "$scan_status"
+
+      - name: Save updated OWASP Dependency-Check database
+        if: ${{ always() && steps.dependency-check.outputs.database_ready == 'true' && steps.nvd-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.owasp/dependency-check-data
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
 
       # --------------------------------------------------
       # 4. Configure AWS using GitHub OIDC

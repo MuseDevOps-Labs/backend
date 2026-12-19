@@ -3,7 +3,9 @@
 # Stages:
 #   1. Maven verify — Java 17, tests and JaCoCo coverage
 #   2. SonarCloud — Java 21, SAST and code quality
-#   3. OWASP Dependency Check — fail on HIGH/CRITICAL vulnerabilities
+#
+# OWASP Dependency-Check runs once for all Java services in
+# ci-pr-java-security.yml to avoid concurrent NVD database updates.
 #
 # No Docker build, ECR push, or Cosign signing.
 
@@ -31,10 +33,6 @@ on:
     secrets:
       SONAR_TOKEN:
         description: "SonarCloud token"
-        required: false
-
-      NVD_API_KEY:
-        description: "NIST NVD API key"
         required: false
 
 jobs:
@@ -157,50 +155,3 @@ jobs:
             -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.java.binaries=target/classes \
             -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
-
-      # --------------------------------------------------
-      # 5. Cache OWASP NVD database
-      # --------------------------------------------------
-
-      - name: Set OWASP cache date
-        id: cache-date
-        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache OWASP NVD database
-        uses: actions/cache@v4
-        with:
-          path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-v12-${{ steps.cache-date.outputs.date }}
-          restore-keys: |
-            owasp-nvd-${{ runner.os }}-v12-
-
-      # --------------------------------------------------
-      # 6. OWASP Dependency Check
-      # --------------------------------------------------
-
-      - name: OWASP Dependency Check
-        working-directory: ${{ inputs.service-dir }}
-        env:
-          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
-        run: |
-          mvn --batch-mode \
-            org.owasp:dependency-check-maven:12.1.0:check \
-            -DnvdApiKey="${NVD_API_KEY}" \
-            -DfailBuildOnCVSS=7 \
-            -Dformats=HTML,JSON \
-            -DdataDirectory="${HOME}/.owasp/dependency-check-data"
-
-      # --------------------------------------------------
-      # 7. Upload Dependency Check reports
-      # --------------------------------------------------
-
-      - name: Upload Dependency Check reports
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: depcheck-${{ inputs.service-name }}
-          path: |
-            ${{ inputs.service-dir }}/target/dependency-check-report.html
-            ${{ inputs.service-dir }}/target/dependency-check-report.json
-          if-no-files-found: warn
-          retention-days: 3
