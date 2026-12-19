@@ -6,7 +6,7 @@ if [[ "$#" -eq 0 ]]; then
   exit 2
 fi
 
-max_attempts=5
+max_attempts=7
 delay_cap_seconds=20
 log_file="$(mktemp)"
 trap 'rm -f "$log_file"' EXIT

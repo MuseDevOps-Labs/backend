@@ -93,20 +93,19 @@ jobs:
       # --------------------------------------------------
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Restore Maven local repository cache
-        id: maven-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.m2/repository
-          key: maven-repository-v2-${{ runner.os }}-jdk17-${{ inputs.service-dir }}-${{ hashFiles(format('{0}/pom.xml', inputs.service-dir)) }}
-          restore-keys: |
-            maven-repository-v2-${{ runner.os }}-jdk17-
-            setup-java-${{ runner.os }}-x64-maven-
+          cache: maven
+          cache-dependency-path: |
+            api-gateway/pom.xml
+            auth-service/pom.xml
+            drug-catalog-service/pom.xml
+            inventory-service/pom.xml
+            manufacturing-service/pom.xml
+            qc-service/pom.xml
+            supplier-service/pom.xml
 
       - name: Remove stale Maven download markers
         shell: bash
@@ -138,7 +137,7 @@ jobs:
       # --------------------------------------------------
 
       - name: Set up JDK 21 for SonarCloud
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
@@ -173,25 +172,3 @@ jobs:
             -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.java.binaries=target/classes \
             -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
-
-      - name: Prepare Maven cache
-        id: prepare-maven-cache
-        if: ${{ always() && steps.maven-cache.outputs.cache-hit != 'true' }}
-        shell: bash
-        run: |
-          repository="$HOME/.m2/repository"
-          if [[ ! -d "$repository" ]]; then
-            exit 0
-          fi
-
-          find "$repository" -type f \( -name '*.lastUpdated' -o -name '*.part' -o -name '*.part.lock' \) -delete
-          if find "$repository" -type f \( -name '*.pom' -o -name '*.jar' \) -print -quit | grep -q .; then
-            echo "cacheable=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Save Maven local repository cache
-        if: ${{ always() && steps.maven-cache.outputs.cache-hit != 'true' && steps.prepare-maven-cache.outputs.cacheable == 'true' }}
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.m2/repository
-          key: maven-repository-v2-${{ runner.os }}-jdk17-${{ inputs.service-dir }}-${{ hashFiles(format('{0}/pom.xml', inputs.service-dir)) }}
