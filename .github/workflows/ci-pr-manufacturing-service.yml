@@ -1,4 +1,4 @@
-name: PR Check — manufacturing-service
+name: 🔍 PR Checks — manufacturing-service
 
 on:
   push:
@@ -6,22 +6,24 @@ on:
     paths:
       - "manufacturing-service/**"
       - ".github/workflows/ci-pr-manufacturing-service.yml"
+      - ".github/workflows/_java-pr-check.yml"
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - "manufacturing-service/**"
+      - ".github/workflows/_java-pr-check.yml"
 
 permissions:
   contents: read
   pull-requests: read
-  security-events: write
-  actions: read
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (manufacturing-service)"
     uses: ./.github/workflows/_java-pr-check.yml
     with:
       service-name: manufacturing-service
       service-dir: manufacturing-service
       needs-database: true
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

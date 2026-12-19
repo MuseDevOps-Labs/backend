@@ -1,4 +1,4 @@
-name: PR Check — drug-catalog
+name: 🔍 PR Checks — drug-catalog-service
 
 on:
   push:
@@ -6,22 +6,24 @@ on:
     paths:
       - "drug-catalog-service/**"
       - ".github/workflows/ci-pr-drug-catalog.yml"
+      - ".github/workflows/_java-pr-check.yml"
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - "drug-catalog-service/**"
+      - ".github/workflows/_java-pr-check.yml"
 
 permissions:
   contents: read
   pull-requests: read
-  security-events: write
-  actions: read
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (drug-catalog-service)"
     uses: ./.github/workflows/_java-pr-check.yml
     with:
       service-name: drug-catalog-service
       service-dir: drug-catalog-service
       needs-database: true
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

@@ -3,7 +3,7 @@
 # Pipeline stages:
 #   1. Maven verify — tests and JaCoCo coverage checks
 #   2. SonarCloud — SAST and code quality (Java 21)
-#   3. OWASP Dependency Check — non-blocking vulnerability report
+#   3. OWASP Dependency Check — fail on HIGH/CRITICAL vulnerabilities
 #   4. Docker build
 #   5. Trivy — fail on HIGH/CRITICAL vulnerabilities
 #   6. ECR push — sha-<7chars>
@@ -58,11 +58,16 @@ on:
       SONAR_TOKEN:
         description: "SonarCloud token"
         required: false
+      NVD_API_KEY:
+        description: "NIST NVD API key"
+        required: false
 
 jobs:
   build-and-push:
-    name: Build and push ${{ inputs.service-name }}
+    name: 🏗️ Build & Security Gates (${{ inputs.service-name }})
     runs-on: ubuntu-latest
+    env:
+      MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5 -Dmaven.artifact.threads=1"
 
     permissions:
       id-token: write
@@ -98,77 +103,144 @@ jobs:
           echo "::error::PostgreSQL did not become ready within 60 seconds."
           exit 1
 
+      - name: Configure PostgreSQL test datasource
+        if: ${{ inputs.needs-database }}
+        run: |
+          {
+            echo "SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/pharma"
+            echo "SPRING_DATASOURCE_USERNAME=pharma"
+            echo "SPRING_DATASOURCE_PASSWORD=pharma"
+            echo "DB_PASSWORD=pharma"
+          } >> "$GITHUB_ENV"
+
       # --------------------------------------------------
       # 1. Java 17 — Maven build and tests
       # --------------------------------------------------
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
           cache: maven
+          cache-dependency-path: |
+            api-gateway/pom.xml
+            auth-service/pom.xml
+            drug-catalog-service/pom.xml
+            inventory-service/pom.xml
+            manufacturing-service/pom.xml
+            qc-service/pom.xml
+            supplier-service/pom.xml
 
-      - name: Maven verify
+      - name: Remove stale Maven download markers
+        shell: bash
+        run: |
+          repository="$HOME/.m2/repository"
+          if [[ -d "$repository" ]]; then
+            find "$repository" -type f \( -name '*.lastUpdated' -o -name '*.part' -o -name '*.part.lock' \) -delete
+          fi
+
+      - name: 📦 Build
         working-directory: ${{ inputs.service-dir }}
-        env:
-          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/pharma
-          SPRING_DATASOURCE_USERNAME: pharma
-          SPRING_DATASOURCE_PASSWORD: pharma
-        run: mvn --batch-mode --update-snapshots verify
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" mvn --batch-mode --no-transfer-progress verify
 
       # --------------------------------------------------
       # 2. Java 21 — SonarCloud requires Java 21+
       # --------------------------------------------------
 
       - name: Set up JDK 21 for SonarCloud
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
-      - name: SonarCloud SAST
+      - name: 🔍 SAST — SonarCloud
+        working-directory: ${{ inputs.service-dir }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_ORG: ${{ vars.SONAR_ORG }}
-          SONAR_PROJECT_KEY_BACKEND: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
           if [ -z "$SONAR_TOKEN" ]; then
             echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
             exit 0
           fi
 
-          if [ -z "$SONAR_ORG" ] || [ -z "$SONAR_PROJECT_KEY_BACKEND" ]; then
+          if [ -z "$SONAR_ORG" ] || [ -z "$SONAR_PROJECT_KEY" ]; then
             echo "::error::SonarCloud organization or project key is missing."
             exit 1
           fi
 
-          npx --yes sonarqube-scanner \
+          bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
+            mvn --batch-mode \
+            org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.organization="$SONAR_ORG" \
-            -Dsonar.projectKey="$SONAR_PROJECT_KEY_BACKEND"
+            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+            -Dsonar.token="$SONAR_TOKEN" \
+            -Dsonar.java.binaries=target/classes \
+            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
 
       # --------------------------------------------------
-      # 3. OWASP Dependency Check — non-blocking
+      # 3. OWASP Dependency Check
       # --------------------------------------------------
 
-      - name: Cache OWASP Dependency-Check database
-        uses: actions/cache@v4
+      - name: Set OWASP cache date
+        id: cache-date
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore OWASP Dependency-Check database
+        id: nvd-cache
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.m2/repository/org/owasp/dependency-check-data
-          key: dependency-check-${{ runner.os }}-v12
+          path: ~/.owasp/dependency-check-data
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
           restore-keys: |
-            dependency-check-${{ runner.os }}-
+            owasp-nvd-${{ runner.os }}-dc12.1.0-v2-
 
-      - name: OWASP dependency check
-        continue-on-error: true
+      - name: Validate NVD API key and connectivity
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/nvd-api-preflight.sh"
+
+      - name: 🛡️ Dependency Scan — OWASP
+        id: dependency-check
         working-directory: ${{ inputs.service-dir }}
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        shell: bash
         run: |
-          mvn --batch-mode \
+          if bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
+            mvn --batch-mode \
             org.owasp:dependency-check-maven:12.1.0:check \
+            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
+            -DnvdApiDelay=5000 \
+            -DnvdMaxRetryCount=10 \
+            -DnvdValidForHours=24 \
             -DfailBuildOnCVSS=7 \
             -DossindexAnalyzerEnabled=false \
-            -Dformats=HTML,JSON
+            -Dformats=HTML,JSON \
+            -DdataDirectory="${HOME}/.owasp/dependency-check-data"; then
+            scan_status=0
+          else
+            scan_status=$?
+          fi
+
+          if [[ -s "target/dependency-check-report.json" ]]; then
+            echo "database_ready=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$scan_status" -eq 0 ]]; then
+            echo "::error::Dependency-Check completed without producing its JSON report."
+            exit 1
+          fi
+
+          exit "$scan_status"
+
+      - name: Save updated OWASP Dependency-Check database
+        if: ${{ always() && steps.dependency-check.outputs.database_ready == 'true' && steps.nvd-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.owasp/dependency-check-data
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
 
       # --------------------------------------------------
       # 4. Configure AWS using GitHub OIDC
@@ -193,7 +265,7 @@ jobs:
       # 6. Build Docker image
       # --------------------------------------------------
 
-      - name: Build Docker image
+      - name: 🐳 Docker Build
         id: tag
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
@@ -212,7 +284,7 @@ jobs:
       # 7. Trivy — container vulnerability scan
       # --------------------------------------------------
 
-      - name: Scan image with Trivy
+      - name: 🛡️ Container Scan — Trivy
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -231,7 +303,7 @@ jobs:
       # 8. Push image to ECR
       # --------------------------------------------------
 
-      - name: Push image to Amazon ECR
+      - name: 📤 Push to Amazon ECR
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -251,7 +323,7 @@ jobs:
       # 10. Keyless Cosign image signing
       # --------------------------------------------------
 
-      - name: Sign container image with Cosign
+      - name: 🔏 Sign Image — Cosign
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -261,7 +333,7 @@ jobs:
 
           cosign sign --yes "${IMAGE}"
 
-      - name: Verify image signature
+      - name: ✅ Verify Image Signature
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -272,3 +344,11 @@ jobs:
           cosign verify "${IMAGE}" \
             --certificate-identity-regexp="^https://github.com/${GITHUB_REPOSITORY}/" \
             --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
+
+      - name: 📝 Build Summary
+        if: ${{ always() }}
+        env:
+          SERVICE_NAME: ${{ inputs.service-name }}
+        run: |
+          printf 'Build & Security Gates (%s) / Build · SAST · Scan · Push · Sign (%s) summary\n' \
+            "$SERVICE_NAME" "$SERVICE_NAME" >> "$GITHUB_STEP_SUMMARY"

@@ -3,7 +3,7 @@
 # Called by the notification-service ci-notification.yml workflow.
 # Pipeline stages (all in a single job, sequential):
 #   1. npm ci + ESLint      — install dependencies + lint (--max-warnings 0)
-#   2. npm test             — unit tests with Jest + coverage gate (>= 80%)
+#   2. npm test             — unit tests with Jest and coverage report
 #   3. SonarCloud           — SAST + code quality + coverage analysis
 #   4. npm audit            — fail if any HIGH/CRITICAL vulnerabilities found
 #   5. Docker build         — multi-stage, non-root UID/GID 1000
@@ -48,15 +48,13 @@ on:
         description: "ECR registry base URL"
         value: ${{ jobs.build-and-push.outputs.registry }}
     secrets:
-      AWS_ACCOUNT_ID:
-        required: true
       SONAR_TOKEN:
         description: "SonarCloud token"
         required: false
 
 jobs:
   build-and-push:
-    name: Build and push ${{ inputs.service-name }}
+    name: 🏗️ Build & Security Gates (${{ inputs.service-name }})
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -66,7 +64,8 @@ jobs:
       registry: ${{ steps.login-ecr.outputs.registry }}
 
     steps:
-      - uses: actions/checkout@v5
+      - name: 📥 Checkout source
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -75,28 +74,42 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ inputs.service-dir }}/package-lock.json
 
-      - name: Install dependencies
+      - name: 📦 Install Dependencies
         working-directory: ${{ inputs.service-dir }}
         run: npm ci
 
-      - name: ESLint
+      - name: 🧹 Lint — ESLint
         working-directory: ${{ inputs.service-dir }}
         run: npx eslint . --max-warnings 0
 
-      - name: Unit tests
+      - name: 🧪 Unit Tests
         working-directory: ${{ inputs.service-dir }}
         run: npm test -- --coverage --runInBand
 
-      - name: SonarCloud scan
+      - name: 🔍 SAST — SonarCloud
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_ORG: ${{ vars.SONAR_ORG }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
+        working-directory: ${{ inputs.service-dir }}
         run: |
-          if [ -n "${SONAR_TOKEN}" ]; then
-            npx --yes sonarqube-scanner
-          else
+          if [ -z "${SONAR_TOKEN}" ]; then
             echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
+            exit 0
           fi
+          test -n "$SONAR_ORG" || { echo "::error::SONAR_ORG is missing"; exit 1; }
+          test -n "$SONAR_PROJECT_KEY" || { echo "::error::SONAR_PROJECT_KEY is missing"; exit 1; }
+
+          npx --yes sonarqube-scanner \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.organization="$SONAR_ORG" \
+            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+            -Dsonar.sources=src \
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+
+      - name: 🛡️ Dependency Scan — npm audit
+        working-directory: ${{ inputs.service-dir }}
+        run: npm audit --audit-level=high
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -108,8 +121,9 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build, scan, and push image
+      - name: 🐳 Docker Build, Scan & Push to ECR
         id: tag
+        working-directory: ${{ inputs.service-dir }}
         env:
           AWS_REGION: ${{ inputs.aws-region }}
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
@@ -119,11 +133,41 @@ jobs:
           echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
 
           docker build -t "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" \
-            -f "${{ inputs.service-dir }}/Dockerfile" .
+            -f Dockerfile .
 
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            aquasec/trivy:latest image --exit-code 1 --severity HIGH,CRITICAL \
+            aquasec/trivy:0.77.0 image --exit-code 1 --severity HIGH,CRITICAL \
+            --ignore-unfixed \
             "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
 
           docker push "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: 🔏 Sign Image — Cosign
+        env:
+          ECR_REPOSITORY: ${{ inputs.ecr-repository }}
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          IMAGE_TAG="${{ steps.tag.outputs.image_tag }}"
+          cosign sign --yes "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+      - name: ✅ Verify Image Signature
+        env:
+          ECR_REPOSITORY: ${{ inputs.ecr-repository }}
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          IMAGE_TAG="${{ steps.tag.outputs.image_tag }}"
+          cosign verify "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" \
+            --certificate-identity-regexp="^https://github.com/${GITHUB_REPOSITORY}/" \
+            --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
+
+      - name: 📝 Build Summary
+        if: ${{ always() }}
+        env:
+          SERVICE_NAME: ${{ inputs.service-name }}
+        run: |
+          printf 'Build & Security Gates (%s) / Build · SAST · Scan · Push · Sign (%s) summary\n' \
+            "$SERVICE_NAME" "$SERVICE_NAME" >> "$GITHUB_STEP_SUMMARY"

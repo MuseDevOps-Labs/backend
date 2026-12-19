@@ -1,4 +1,4 @@
-name: PR Check — api-gateway
+name: 🔍 PR Checks — api-gateway
 
 # Runs on feature/fix/chore branches and PRs to develop.
 # Lint + test + SAST only. No Docker, no ECR, no deploy.
@@ -9,21 +9,24 @@ on:
     paths:
       - "api-gateway/**"
       - ".github/workflows/ci-pr-api-gateway.yml"
+      - ".github/workflows/_java-pr-check.yml"
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - "api-gateway/**"
+      - ".github/workflows/_java-pr-check.yml"
 
 permissions:
   contents: read
   pull-requests: read
-  actions: read
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (api-gateway)"
     uses: ./.github/workflows/_java-pr-check.yml
     with:
       service-name: api-gateway
       service-dir: api-gateway
       needs-database: false
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

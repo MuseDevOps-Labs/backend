@@ -99,9 +99,10 @@
         <version>3.3.1</version>
         <configuration>
           <configLocation>checkstyle.xml</configLocation>
-          <failOnViolation>false</failOnViolation>
+          <failOnViolation>true</failOnViolation>
+          <violationSeverity>warning</violationSeverity>
           <logViolationsToConsole>true</logViolationsToConsole>
-          <encoding>UTF-8</encoding>
+          <inputEncoding>UTF-8</inputEncoding>
           <excludes>**/generated-sources/**</excludes>
         </configuration>
         <executions>
