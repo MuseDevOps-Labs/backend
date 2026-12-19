@@ -15,7 +15,7 @@ import java.util.UUID;
 @Component
 public class LoggingFilter implements GlobalFilter, Ordered {
 
-    private static final Logger log = LoggerFactory.getLogger(LoggingFilter.class);
+    private static final Logger LOG = LoggerFactory.getLogger(LoggingFilter.class);
     private static final String REQUEST_ID_HEADER = "X-Request-ID";
 
     @Override
@@ -34,14 +34,14 @@ public class LoggingFilter implements GlobalFilter, Ordered {
                 .header(REQUEST_ID_HEADER, finalRequestId)
                 .build();
 
-        log.info("IN  {} {} request-id={}", request.getMethod(), request.getURI().getPath(), finalRequestId);
+        LOG.info("IN  {} {} request-id={}", request.getMethod(), request.getURI().getPath(), finalRequestId);
 
         return chain.filter(exchange.mutate().request(mutatedRequest).build())
                 .doFinally(signal -> {
                     long duration = System.currentTimeMillis() - startTime;
                     int status = exchange.getResponse().getStatusCode() != null
                             ? exchange.getResponse().getStatusCode().value() : 0;
-                    log.info("OUT {} {} status={} duration={}ms request-id={}",
+                    LOG.info("OUT {} {} status={} duration={}ms request-id={}",
                             request.getMethod(), request.getURI().getPath(),
                             status, duration, finalRequestId);
                 });

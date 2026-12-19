@@ -74,14 +74,15 @@
         </executions>
       </plugin>
 
-      <!-- Checkstyle: style enforcement (failOnViolation=false lets CI report without blocking) -->
+      <!-- Checkstyle: fail CI when any configured warning is reported. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-checkstyle-plugin</artifactId>
         <version>3.3.1</version>
         <configuration>
           <configLocation>checkstyle.xml</configLocation>
-          <failOnViolation>false</failOnViolation>
+          <failOnViolation>true</failOnViolation>
+          <violationSeverity>warning</violationSeverity>
           <logViolationsToConsole>true</logViolationsToConsole>
           <inputEncoding>UTF-8</inputEncoding>
         </configuration>

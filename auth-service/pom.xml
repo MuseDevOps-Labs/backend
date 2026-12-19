@@ -122,7 +122,8 @@
         <version>3.3.1</version>
         <configuration>
           <configLocation>checkstyle.xml</configLocation>
-          <failOnViolation>false</failOnViolation>
+          <failOnViolation>true</failOnViolation>
+          <violationSeverity>warning</violationSeverity>
           <logViolationsToConsole>true</logViolationsToConsole>
           <inputEncoding>UTF-8</inputEncoding>
           <!-- Exclude generated sources (Lombok, Flyway etc.) -->

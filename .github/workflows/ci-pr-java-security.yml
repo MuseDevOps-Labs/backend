@@ -39,7 +39,7 @@ jobs:
     name: 🛡️ Dependency Scan (all Java services)
     runs-on: ubuntu-latest
     env:
-      MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5"
+      MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5 -Dmaven.artifact.threads=1"
 
     steps:
       - name: Checkout
@@ -97,7 +97,8 @@ jobs:
             report="${service}/target/dependency-check-report.json"
             rm -f "$report"
 
-            if mvn --batch-mode --no-transfer-progress \
+            if bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
+              mvn --batch-mode --no-transfer-progress \
               -f "${service}/pom.xml" \
               org.owasp:dependency-check-maven:12.1.0:check \
               -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
