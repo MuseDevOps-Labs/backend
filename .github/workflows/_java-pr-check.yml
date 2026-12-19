@@ -3,7 +3,7 @@
 # Stages:
 #   1. Maven verify — Java 17, tests and JaCoCo coverage
 #   2. SonarCloud — Java 21, SAST and code quality
-#   3. OWASP Dependency Check — CVSS >= 7, non-blocking
+#   3. OWASP Dependency Check — fail on HIGH/CRITICAL vulnerabilities
 #
 # No Docker build, ECR push, or Cosign signing.
 
@@ -45,7 +45,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      actions: read
 
     steps:
       - name: Checkout
@@ -79,6 +78,16 @@ jobs:
           echo "::error::PostgreSQL did not become ready within 60 seconds."
           exit 1
 
+      - name: Configure PostgreSQL test datasource
+        if: ${{ inputs.needs-database }}
+        run: |
+          {
+            echo "SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/testdb"
+            echo "SPRING_DATASOURCE_USERNAME=testuser"
+            echo "SPRING_DATASOURCE_PASSWORD=testpass"
+            echo "DB_PASSWORD=testpass"
+          } >> "$GITHUB_ENV"
+
       # --------------------------------------------------
       # 2. Java 17 — Maven build and tests
       # --------------------------------------------------
@@ -92,10 +101,6 @@ jobs:
 
       - name: Maven verify
         working-directory: ${{ inputs.service-dir }}
-        env:
-          SPRING_DATASOURCE_URL: ${{ inputs.needs-database && 'jdbc:postgresql://localhost:5432/testdb' || '' }}
-          SPRING_DATASOURCE_USERNAME: ${{ inputs.needs-database && 'testuser' || '' }}
-          SPRING_DATASOURCE_PASSWORD: ${{ inputs.needs-database && 'testpass' || '' }}
         run: mvn --batch-mode --no-transfer-progress verify
 
       # --------------------------------------------------
@@ -134,9 +139,13 @@ jobs:
           SONAR_ORG: ${{ vars.SONAR_ORG }}
           SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
-          test -n "$SONAR_TOKEN" || { echo "SONAR_TOKEN is missing"; exit 1; }
-          test -n "$SONAR_ORG" || { echo "SONAR_ORG is missing"; exit 1; }
-          test -n "$SONAR_PROJECT_KEY" || { echo "SONAR_PROJECT_KEY is missing"; exit 1; }
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
+            exit 0
+          fi
+
+          test -n "$SONAR_ORG" || { echo "::error::SONAR_ORG is missing"; exit 1; }
+          test -n "$SONAR_PROJECT_KEY" || { echo "::error::SONAR_PROJECT_KEY is missing"; exit 1; }
 
           mvn --batch-mode \
             org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
@@ -151,20 +160,23 @@ jobs:
       # 5. Cache OWASP NVD database
       # --------------------------------------------------
 
+      - name: Set OWASP cache date
+        id: cache-date
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Cache OWASP NVD database
         uses: actions/cache@v4
         with:
           path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-${{ hashFiles(format('{0}/pom.xml', inputs.service-dir)) }}
+          key: owasp-nvd-${{ runner.os }}-v12-${{ steps.cache-date.outputs.date }}
           restore-keys: |
-            owasp-nvd-${{ runner.os }}-
+            owasp-nvd-${{ runner.os }}-v12-
 
       # --------------------------------------------------
-      # 6. OWASP Dependency Check — non-blocking
+      # 6. OWASP Dependency Check
       # --------------------------------------------------
 
       - name: OWASP Dependency Check
-        continue-on-error: true
         working-directory: ${{ inputs.service-dir }}
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}

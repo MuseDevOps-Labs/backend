@@ -83,7 +83,7 @@
           <configLocation>checkstyle.xml</configLocation>
           <failOnViolation>false</failOnViolation>
           <logViolationsToConsole>true</logViolationsToConsole>
-          <encoding>UTF-8</encoding>
+          <inputEncoding>UTF-8</inputEncoding>
         </configuration>
         <executions>
           <execution>

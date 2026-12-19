@@ -15,17 +15,11 @@ on:
     paths:
       - "api-gateway/**"
       - ".github/workflows/ci-api-gateway.yml"
+      - ".github/workflows/_java-build.yml"
   workflow_dispatch:
-    inputs:
-      ref:
-        description: "Branch to build"
-        required: false
-        default: "develop"
 
 permissions:
-  id-token: write
   contents: read
-  actions: read
 
 env:
   AWS_REGION: eu-north-1
@@ -37,13 +31,18 @@ jobs:
   build:
     name: Build & Security Gates
     uses: ./.github/workflows/_java-build.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       service-name: api-gateway
       service-dir: api-gateway
       ecr-repository: api-gateway
       aws-region: eu-north-1
       needs-database: false
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
   # ── 2. Deploy to DEV (direct commit — ArgoCD auto-syncs) ──────────────────
   deploy-dev:
@@ -60,6 +59,13 @@ jobs:
           repository: ${{ env.GITOPS_REPO }}
           token: ${{ secrets.GITOPS_TOKEN }}
           path: _gitops
+
+      - name: Install yq
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/mikefarah/yq/releases/download/v4.44.3/yq_linux_amd64 \
+            --output /tmp/yq
+          sudo install -m 0755 /tmp/yq /usr/local/bin/yq
 
       - name: Update image tag — DEV
         env:

@@ -3,7 +3,7 @@
 # Pipeline stages:
 #   1. Maven verify — tests and JaCoCo coverage checks
 #   2. SonarCloud — SAST and code quality (Java 21)
-#   3. OWASP Dependency Check — non-blocking vulnerability report
+#   3. OWASP Dependency Check — fail on HIGH/CRITICAL vulnerabilities
 #   4. Docker build
 #   5. Trivy — fail on HIGH/CRITICAL vulnerabilities
 #   6. ECR push — sha-<7chars>
@@ -58,6 +58,9 @@ on:
       SONAR_TOKEN:
         description: "SonarCloud token"
         required: false
+      NVD_API_KEY:
+        description: "NIST NVD API key"
+        required: false
 
 jobs:
   build-and-push:
@@ -98,6 +101,16 @@ jobs:
           echo "::error::PostgreSQL did not become ready within 60 seconds."
           exit 1
 
+      - name: Configure PostgreSQL test datasource
+        if: ${{ inputs.needs-database }}
+        run: |
+          {
+            echo "SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/pharma"
+            echo "SPRING_DATASOURCE_USERNAME=pharma"
+            echo "SPRING_DATASOURCE_PASSWORD=pharma"
+            echo "DB_PASSWORD=pharma"
+          } >> "$GITHUB_ENV"
+
       # --------------------------------------------------
       # 1. Java 17 — Maven build and tests
       # --------------------------------------------------
@@ -111,11 +124,7 @@ jobs:
 
       - name: Maven verify
         working-directory: ${{ inputs.service-dir }}
-        env:
-          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/pharma
-          SPRING_DATASOURCE_USERNAME: pharma
-          SPRING_DATASOURCE_PASSWORD: pharma
-        run: mvn --batch-mode --update-snapshots verify
+        run: mvn --batch-mode --no-transfer-progress verify
 
       # --------------------------------------------------
       # 2. Java 21 — SonarCloud requires Java 21+
@@ -128,47 +137,59 @@ jobs:
           java-version: "21"
 
       - name: SonarCloud SAST
+        working-directory: ${{ inputs.service-dir }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_ORG: ${{ vars.SONAR_ORG }}
-          SONAR_PROJECT_KEY_BACKEND: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
           if [ -z "$SONAR_TOKEN" ]; then
             echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
             exit 0
           fi
 
-          if [ -z "$SONAR_ORG" ] || [ -z "$SONAR_PROJECT_KEY_BACKEND" ]; then
+          if [ -z "$SONAR_ORG" ] || [ -z "$SONAR_PROJECT_KEY" ]; then
             echo "::error::SonarCloud organization or project key is missing."
             exit 1
           fi
 
-          npx --yes sonarqube-scanner \
+          mvn --batch-mode \
+            org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.organization="$SONAR_ORG" \
-            -Dsonar.projectKey="$SONAR_PROJECT_KEY_BACKEND"
+            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+            -Dsonar.token="$SONAR_TOKEN" \
+            -Dsonar.java.binaries=target/classes \
+            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
 
       # --------------------------------------------------
-      # 3. OWASP Dependency Check — non-blocking
+      # 3. OWASP Dependency Check
       # --------------------------------------------------
+
+      - name: Set OWASP cache date
+        id: cache-date
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: Cache OWASP Dependency-Check database
         uses: actions/cache@v4
         with:
-          path: ~/.m2/repository/org/owasp/dependency-check-data
-          key: dependency-check-${{ runner.os }}-v12
+          path: ~/.owasp/dependency-check-data
+          key: owasp-nvd-${{ runner.os }}-v12-${{ steps.cache-date.outputs.date }}
           restore-keys: |
-            dependency-check-${{ runner.os }}-
+            owasp-nvd-${{ runner.os }}-v12-
 
       - name: OWASP dependency check
-        continue-on-error: true
         working-directory: ${{ inputs.service-dir }}
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
           mvn --batch-mode \
             org.owasp:dependency-check-maven:12.1.0:check \
+            -DnvdApiKey="${NVD_API_KEY}" \
             -DfailBuildOnCVSS=7 \
             -DossindexAnalyzerEnabled=false \
-            -Dformats=HTML,JSON
+            -Dformats=HTML,JSON \
+            -DdataDirectory="${HOME}/.owasp/dependency-check-data"
 
       # --------------------------------------------------
       # 4. Configure AWS using GitHub OIDC

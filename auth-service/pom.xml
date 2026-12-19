@@ -124,7 +124,7 @@
           <configLocation>checkstyle.xml</configLocation>
           <failOnViolation>false</failOnViolation>
           <logViolationsToConsole>true</logViolationsToConsole>
-          <encoding>UTF-8</encoding>
+          <inputEncoding>UTF-8</inputEncoding>
           <!-- Exclude generated sources (Lombok, Flyway etc.) -->
           <excludes>**/generated-sources/**</excludes>
         </configuration>

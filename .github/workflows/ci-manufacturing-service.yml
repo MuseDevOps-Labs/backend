@@ -10,18 +10,11 @@ on:
     paths:
       - "manufacturing-service/**"
       - ".github/workflows/ci-manufacturing-service.yml"
+      - ".github/workflows/_java-build.yml"
   workflow_dispatch:
-    inputs:
-      ref:
-        description: "Branch to build"
-        required: false
-        default: "develop"
 
 permissions:
-  id-token: write
   contents: read
-  security-events: write
-  actions: read
 
 env:
   AWS_REGION: eu-north-1
@@ -32,13 +25,18 @@ jobs:
   build:
     name: "Build & Security Gates (manufacturing-service)"
     uses: ./.github/workflows/_java-build.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       service-name: manufacturing-service
       service-dir: manufacturing-service
       ecr-repository: manufacturing-service
       aws-region: eu-north-1
       needs-database: true
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
   deploy-dev:
     name: "🚀 Deploy manufacturing-service → DEV"
@@ -55,6 +53,13 @@ jobs:
           token: ${{ secrets.GITOPS_TOKEN }}
           path: _gitops
 
+      - name: Install yq
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/mikefarah/yq/releases/download/v4.44.3/yq_linux_amd64 \
+            --output /tmp/yq
+          sudo install -m 0755 /tmp/yq /usr/local/bin/yq
+
       - name: Update image tag — DEV
         env:
           IMAGE_TAG: ${{ needs.build.outputs.image-tag }}
@@ -68,7 +73,11 @@ jobs:
           git diff --staged --quiet && echo "Already up to date" && exit 0
           git commit -m "ci(dev): update manufacturing-service → ${IMAGE_TAG}"
           for i in 1 2 3 4 5; do
-            git push && break
+            if git push; then
+              exit 0
+            fi
             echo "Push attempt $i failed — rebasing and retrying..."
             git pull --rebase
           done
+          echo "::error::Failed to push the GitOps update after 5 attempts."
+          exit 1

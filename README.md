@@ -1,7 +1,6 @@
-<<<<<<< HEAD
 # zen-pharma-backend
 
-Spring Boot microservices monorepo for the Zen Pharma platform. Contains 7 backend services built with Java 17 and deployed to AWS EKS via GitOps (ArgoCD).
+Backend microservices monorepo for the Zen Pharma platform. It contains seven Java 17 services and one Node.js service, deployed to AWS EKS via GitOps (ArgoCD).
 
 > **Companion repos:**
 > - [`zen-infra`](https://github.com/your-github-username/zen-infra) — Terraform for AWS infrastructure (EKS, RDS, ECR, IAM)
@@ -18,9 +17,10 @@ Spring Boot microservices monorepo for the Zen Pharma platform. Contains 7 backe
 | `auth-service` | JWT authentication and user management | 8081 | PostgreSQL |
 | `drug-catalog-service` | Drug catalogue — search, categories, formulary | 8082 | PostgreSQL |
 | `inventory-service` | Stock levels, replenishment, batch tracking | 8083 | PostgreSQL |
-| `manufacturing-service` | Production orders and batch manufacturing | 8084 | PostgreSQL |
-| `supplier-service` | Supplier management and purchase orders | 8085 | PostgreSQL |
-| `notification-service` | Email/SMS notifications (Node.js 20 / Express) | 8086 | No |
+| `manufacturing-service` | Production orders and batch manufacturing | 8085 | PostgreSQL |
+| `qc-service` | Quality-control inspections | 8086 | H2 |
+| `supplier-service` | Supplier management and purchase orders | 8084 | PostgreSQL |
+| `notification-service` | Email/SMS notifications (Node.js 22 / Express) | 3000 | No |
 
 ---
 
@@ -40,6 +40,8 @@ zen-pharma-backend/
 │   └── ...
 ├── manufacturing-service/
 │   └── ...
+├── qc-service/
+│   └── ...
 ├── notification-service/          ← Node.js (not Java)
 │   └── ...
 ├── supplier-service/
@@ -50,8 +52,9 @@ zen-pharma-backend/
         ├── _java-pr-check.yml     ← Reusable: lightweight PR check
         ├── _node-build.yml        ← Reusable: full Node.js CI pipeline
         ├── _node-pr-check.yml     ← Reusable: lightweight Node PR check
-        ├── ci-<service>.yml       ← Full build + DEV deploy + QA PR (7 files)
-        ├── ci-pr-<service>.yml    ← Feature branch check (7 files)
+        ├── ci-<service>.yml       ← Full build + DEV deploy (8 files)
+        ├── ci-pr-<service>.yml    ← Feature branch check (8 files)
+        ├── promote-qa.yml         ← Manual QA promotion
         └── promote-prod.yml       ← Manual PROD promotion trigger
 ```
 
@@ -61,21 +64,11 @@ zen-pharma-backend/
 
 Every push to `develop` or `release/**` runs the full pipeline for the changed service:
 
-```
-1. Gitleaks (secret scan)
-2. Maven verify + JaCoCo coverage (≥ 80%)  — real PostgreSQL sidecar for DB services
-3. CodeQL SAST (security-extended queries)
-4. Semgrep SAST (p/java, p/spring-boot, p/owasp-top-ten)
-5. OWASP Dependency Check (CVSS ≥ 7.0)
-6. Docker build (multi-stage, non-root UID 1000)
-7. Trivy image scan (HIGH/CRITICAL, ignore-unfixed)
-8. ECR push → tag: sha-<7chars>
-9. Cosign keyless sign (GitHub OIDC → Fulcio → Rekor)
-10. Update envs/dev/values-<service>.yaml in zen-gitops → ArgoCD auto-syncs dev
-11. Open QA promotion PR in zen-gitops
-```
+Java services run Maven verify, optional SonarCloud analysis, and blocking OWASP Dependency-Check (CVSS >= 7). Database-backed services use an isolated PostgreSQL sidecar; qc-service uses its configured in-memory H2 database. Images are built, scanned by Trivy for HIGH/CRITICAL findings, pushed to ECR with a `sha-<7chars>` tag, signed with keyless Cosign, then promoted to DEV through the GitOps values file.
 
-Feature branch pushes run only steps 1–5 (~5 min, no Docker/ECR).
+The notification service runs `npm ci`, ESLint, Jest, `npm audit` (HIGH and above), Docker build, Trivy, ECR push, and Cosign signing. Feature branch pushes and pull requests run service checks without building or pushing images. SonarCloud is skipped when `SONAR_TOKEN` is not configured.
+
+QA promotion is started manually with `promote-qa.yml` and opens a GitOps pull request using the image tag currently in DEV. PROD promotion is also manual and copies the tag from QA; ArgoCD production sync remains manual.
 
 **Authentication to AWS:** GitHub OIDC (no `AWS_ACCESS_KEY_ID` stored as a secret).
 
@@ -87,10 +80,10 @@ See [`zen-infra/docs/CICD-IMPLEMENTATION.md`](https://github.com/your-github-use
 
 | Branch | Purpose | CI |
 |---|---|---|
-| `feat/*`, `fix/*`, `chore/*` | Feature development | Lightweight: test + SAST only |
+| `feat-*`, `fix-*`, `chore-*` | Feature development | Lightweight service checks |
 | `develop` | Integration branch | Full pipeline + DEV deploy |
 | `release/**` | Sprint release / hotfix | Full pipeline + DEV deploy |
-| `main` | Stable / matches production | PR check only |
+| `main` | Stable / matches production | No service workflow trigger configured |
 
 PROD is promoted manually via `promote-prod.yml` (workflow_dispatch with service dropdown).
 
@@ -121,6 +114,7 @@ docker run -d --name pharma-db \
 export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/pharma
 export SPRING_DATASOURCE_USERNAME=pharma
 export SPRING_DATASOURCE_PASSWORD=pharma
+export DB_PASSWORD=pharma
 export JWT_SECRET=local-dev-secret
 
 # Run
@@ -131,8 +125,7 @@ mvn spring-boot:run
 
 ```bash
 cd auth-service
-mvn verify                        # unit + integration tests + JaCoCo coverage
-mvn verify -Pintegration-tests    # integration tests only
+mvn clean verify                  # compile, run tests, and produce JaCoCo coverage
 ```
 
 ### Build Docker image locally
@@ -151,14 +144,16 @@ Set in **Settings → Secrets and variables → Actions**:
 
 | Secret | Description |
 |---|---|
-| `AWS_ACCOUNT_ID` | 12-digit AWS account ID |
-| `GITOPS_TOKEN` | GitHub PAT with `contents: write` on `your-github-username/zen-gitops` |
-| `SEMGREP_APP_TOKEN` | Semgrep Cloud token (optional) |
-| `NVD_API_KEY` | NIST NVD API key for OWASP Dep Check (optional, faster) |
+| `GITOPS_TOKEN` | GitHub token with `contents: write` and `pull requests: write` on the GitOps repository |
+| `NVD_API_KEY` | NIST NVD API key for OWASP Dependency-Check (optional; improves update performance) |
+| `SONAR_TOKEN` | SonarCloud token (optional; enables SonarCloud analysis) |
 
 | Variable | Value |
 |---|---|
-| `GITOPS_REPO` | `your-github-username/zen-gitops` |
+| `AWS_ROLE_ARN` | IAM role ARN trusted for this repository's GitHub OIDC subject |
+| `GITOPS_REPO` | GitOps repository in `owner/repo` format |
+| `SONAR_ORG` | SonarCloud organization key |
+| `SONAR_PROJECT_KEY_BACKEND` | SonarCloud project key |
 
 ---
 
@@ -169,7 +164,3 @@ See [`zen-infra/docs/FULL-DEPLOYMENT-GUIDE.md`](https://github.com/your-github-u
 2. Install K8s prerequisites (scripts in zen-infra)
 3. CI pipeline (this repo — auto-triggered on push to develop)
 4. ArgoCD CD (zen-gitops — ArgoCD watches this after step 2 setup)
-=======
-# backend
-ZenPharma backend application and API services
->>>>>>> origin/main

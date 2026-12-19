@@ -6,16 +6,16 @@ on:
     paths:
       - "qc-service/**"
       - ".github/workflows/ci-pr-qc-service.yml"
+      - ".github/workflows/_java-pr-check.yml"
   pull_request:
     branches: [develop]
     paths:
       - "qc-service/**"
+      - ".github/workflows/_java-pr-check.yml"
 
 permissions:
   contents: read
   pull-requests: read
-  security-events: write
-  actions: read
 
 jobs:
   pr-check:
@@ -24,4 +24,6 @@ jobs:
       service-name: qc-service
       service-dir: qc-service
       needs-database: false
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
