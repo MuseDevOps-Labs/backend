@@ -1,4 +1,4 @@
-name: PR Check — qc-service
+name: 🔍 PR Checks — qc-service
 
 on:
   push:
@@ -6,22 +6,24 @@ on:
     paths:
       - "qc-service/**"
       - ".github/workflows/ci-pr-qc-service.yml"
+      - ".github/workflows/_java-pr-check.yml"
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - "qc-service/**"
+      - ".github/workflows/_java-pr-check.yml"
 
 permissions:
   contents: read
   pull-requests: read
-  security-events: write
-  actions: read
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (qc-service)"
     uses: ./.github/workflows/_java-pr-check.yml
     with:
       service-name: qc-service
       service-dir: qc-service
       needs-database: false
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

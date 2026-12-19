@@ -1,4 +1,4 @@
-name: CI/CD — qc-service
+name: 🚀 CI/CD — qc-service
 
 on:
   push:
@@ -6,19 +6,11 @@ on:
     paths:
       - "qc-service/**"
       - ".github/workflows/ci-qc-service.yml"
-
+      - ".github/workflows/_java-build.yml"
   workflow_dispatch:
-    inputs:
-      ref:
-        description: "Branch to build"
-        required: false
-        default: "develop"
 
 permissions:
-  id-token: write
   contents: read
-  security-events: write
-  actions: read
 
 env:
   AWS_REGION: eu-north-1
@@ -27,15 +19,20 @@ env:
 
 jobs:
   build:
-    name: "Build & Security Gates (qc-service)"
+    name: "🏗️ Build & Security Gates (qc-service)"
     uses: ./.github/workflows/_java-build.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       service-name: qc-service
       service-dir: qc-service
       ecr-repository: qc-service
       aws-region: eu-north-1
       needs-database: false
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
   deploy-dev:
     name: "🚀 Deploy qc-service → DEV"
@@ -51,6 +48,13 @@ jobs:
           repository: ${{ env.GITOPS_REPO }}
           token: ${{ secrets.GITOPS_TOKEN }}
           path: _gitops
+
+      - name: Install yq
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/mikefarah/yq/releases/download/v4.44.3/yq_linux_amd64 \
+            --output /tmp/yq
+          sudo install -m 0755 /tmp/yq /usr/local/bin/yq
 
       - name: Update image tag — DEV
         env:

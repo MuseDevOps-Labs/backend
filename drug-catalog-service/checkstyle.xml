@@ -4,8 +4,7 @@
     "https://checkstyle.org/dtds/configuration_1_3.dtd">
 <!--
   Practical Checkstyle ruleset for Spring Boot microservices.
-  failOnViolation=false in pom.xml means these are warnings not errors.
-  Tighten by setting failOnViolation=true in pom.xml when the team is ready.
+  The Maven build treats warnings from these rules as blocking violations.
 -->
 <module name="Checker">
   <property name="severity" value="warning"/>

@@ -31,7 +31,7 @@ on:
 
 jobs:
   pr-check:
-    name: Check ${{ inputs.service-name }}
+    name: 🔍 PR Checks (${{ inputs.service-name }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -61,13 +61,23 @@ jobs:
       - name: SonarCloud scan
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_ORG: ${{ vars.SONAR_ORG }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
+        working-directory: ${{ inputs.service-dir }}
         run: |
-          if [ -n "${SONAR_TOKEN}" ]; then
-            npx --yes sonarqube-scanner
-          else
+          if [ -z "${SONAR_TOKEN}" ]; then
             echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
+            exit 0
           fi
+          test -n "$SONAR_ORG" || { echo "::error::SONAR_ORG is missing"; exit 1; }
+          test -n "$SONAR_PROJECT_KEY" || { echo "::error::SONAR_PROJECT_KEY is missing"; exit 1; }
+
+          npx --yes sonarqube-scanner \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.organization="$SONAR_ORG" \
+            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+            -Dsonar.sources=src \
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
 
       - name: npm audit
         working-directory: ${{ inputs.service-dir }}

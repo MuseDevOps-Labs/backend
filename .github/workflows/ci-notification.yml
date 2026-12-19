@@ -1,4 +1,4 @@
-name: CI/CD — notification-service
+name: 🚀 CI/CD — notification-service
 
 on:
   push:
@@ -6,17 +6,11 @@ on:
     paths:
       - "notification-service/**"
       - ".github/workflows/ci-notification.yml"
+      - ".github/workflows/_node-build.yml"
   workflow_dispatch:
-    inputs:
-      ref:
-        description: "Branch to build"
-        required: false
-        default: "develop"
 
 permissions:
-  id-token: write
   contents: read
-  actions: read
 
 env:
   AWS_REGION: eu-north-1
@@ -25,18 +19,22 @@ env:
 
 jobs:
   build:
-    name: Build & Security Gates
+    name: "🏗️ Build & Security Gates (notification-service)"
     uses: ./.github/workflows/_node-build.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       service-name: notification-service
       service-dir: notification-service
       ecr-repository: notification-service
       node-version: "22"
       aws-region: eu-north-1
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   deploy-dev:
-    name: Deploy — DEV
+    name: "🚀 Deploy notification-service → DEV"
     needs: build
     runs-on: ubuntu-latest
     environment: dev
@@ -49,6 +47,13 @@ jobs:
           repository: ${{ env.GITOPS_REPO }}
           token: ${{ secrets.GITOPS_TOKEN }}
           path: _gitops
+
+      - name: Install yq
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/mikefarah/yq/releases/download/v4.44.3/yq_linux_amd64 \
+            --output /tmp/yq
+          sudo install -m 0755 /tmp/yq /usr/local/bin/yq
 
       - name: Update image tag — DEV
         env:

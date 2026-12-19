@@ -3,7 +3,9 @@
 # Stages:
 #   1. Maven verify — Java 17, tests and JaCoCo coverage
 #   2. SonarCloud — Java 21, SAST and code quality
-#   3. OWASP Dependency Check — CVSS >= 7, non-blocking
+#
+# OWASP Dependency-Check runs once for all Java services in
+# ci-pr-java-security.yml to avoid concurrent NVD database updates.
 #
 # No Docker build, ECR push, or Cosign signing.
 
@@ -33,19 +35,16 @@ on:
         description: "SonarCloud token"
         required: false
 
-      NVD_API_KEY:
-        description: "NIST NVD API key"
-        required: false
-
 jobs:
   pr-check:
-    name: PR Check (${{ inputs.service-name }})
+    name: 🔍 PR Checks (${{ inputs.service-name }})
     runs-on: ubuntu-latest
+    env:
+      MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5 -Dmaven.artifact.threads=1"
 
     permissions:
       contents: read
       pull-requests: read
-      actions: read
 
     steps:
       - name: Checkout
@@ -79,6 +78,16 @@ jobs:
           echo "::error::PostgreSQL did not become ready within 60 seconds."
           exit 1
 
+      - name: Configure PostgreSQL test datasource
+        if: ${{ inputs.needs-database }}
+        run: |
+          {
+            echo "SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/testdb"
+            echo "SPRING_DATASOURCE_USERNAME=testuser"
+            echo "SPRING_DATASOURCE_PASSWORD=testpass"
+            echo "DB_PASSWORD=testpass"
+          } >> "$GITHUB_ENV"
+
       # --------------------------------------------------
       # 2. Java 17 — Maven build and tests
       # --------------------------------------------------
@@ -88,15 +97,28 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: maven
+
+      - name: Restore Maven local repository cache
+        id: maven-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-repository-v2-${{ runner.os }}-jdk17-${{ inputs.service-dir }}-${{ hashFiles(format('{0}/pom.xml', inputs.service-dir)) }}
+          restore-keys: |
+            maven-repository-v2-${{ runner.os }}-jdk17-
+            setup-java-${{ runner.os }}-x64-maven-
+
+      - name: Remove stale Maven download markers
+        shell: bash
+        run: |
+          repository="$HOME/.m2/repository"
+          if [[ -d "$repository" ]]; then
+            find "$repository" -type f \( -name '*.lastUpdated' -o -name '*.part' -o -name '*.part.lock' \) -delete
+          fi
 
       - name: Maven verify
         working-directory: ${{ inputs.service-dir }}
-        env:
-          SPRING_DATASOURCE_URL: ${{ inputs.needs-database && 'jdbc:postgresql://localhost:5432/testdb' || '' }}
-          SPRING_DATASOURCE_USERNAME: ${{ inputs.needs-database && 'testuser' || '' }}
-          SPRING_DATASOURCE_PASSWORD: ${{ inputs.needs-database && 'testpass' || '' }}
-        run: mvn --batch-mode --no-transfer-progress verify
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" mvn --batch-mode --no-transfer-progress verify
 
       # --------------------------------------------------
       # 3. Upload JaCoCo coverage report
@@ -134,11 +156,16 @@ jobs:
           SONAR_ORG: ${{ vars.SONAR_ORG }}
           SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
-          test -n "$SONAR_TOKEN" || { echo "SONAR_TOKEN is missing"; exit 1; }
-          test -n "$SONAR_ORG" || { echo "SONAR_ORG is missing"; exit 1; }
-          test -n "$SONAR_PROJECT_KEY" || { echo "SONAR_PROJECT_KEY is missing"; exit 1; }
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
+            exit 0
+          fi
 
-          mvn --batch-mode \
+          test -n "$SONAR_ORG" || { echo "::error::SONAR_ORG is missing"; exit 1; }
+          test -n "$SONAR_PROJECT_KEY" || { echo "::error::SONAR_PROJECT_KEY is missing"; exit 1; }
+
+          bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
+            mvn --batch-mode \
             org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.organization="$SONAR_ORG" \
@@ -147,46 +174,24 @@ jobs:
             -Dsonar.java.binaries=target/classes \
             -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
 
-      # --------------------------------------------------
-      # 5. Cache OWASP NVD database
-      # --------------------------------------------------
-
-      - name: Cache OWASP NVD database
-        uses: actions/cache@v4
-        with:
-          path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-${{ hashFiles(format('{0}/pom.xml', inputs.service-dir)) }}
-          restore-keys: |
-            owasp-nvd-${{ runner.os }}-
-
-      # --------------------------------------------------
-      # 6. OWASP Dependency Check — non-blocking
-      # --------------------------------------------------
-
-      - name: OWASP Dependency Check
-        continue-on-error: true
-        working-directory: ${{ inputs.service-dir }}
-        env:
-          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+      - name: Prepare Maven cache
+        id: prepare-maven-cache
+        if: ${{ always() && steps.maven-cache.outputs.cache-hit != 'true' }}
+        shell: bash
         run: |
-          mvn --batch-mode \
-            org.owasp:dependency-check-maven:12.1.0:check \
-            -DnvdApiKey="${NVD_API_KEY}" \
-            -DfailBuildOnCVSS=7 \
-            -Dformats=HTML,JSON \
-            -DdataDirectory="${HOME}/.owasp/dependency-check-data"
+          repository="$HOME/.m2/repository"
+          if [[ ! -d "$repository" ]]; then
+            exit 0
+          fi
 
-      # --------------------------------------------------
-      # 7. Upload Dependency Check reports
-      # --------------------------------------------------
+          find "$repository" -type f \( -name '*.lastUpdated' -o -name '*.part' -o -name '*.part.lock' \) -delete
+          if find "$repository" -type f \( -name '*.pom' -o -name '*.jar' \) -print -quit | grep -q .; then
+            echo "cacheable=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Upload Dependency Check reports
-        if: always()
-        uses: actions/upload-artifact@v6
+      - name: Save Maven local repository cache
+        if: ${{ always() && steps.maven-cache.outputs.cache-hit != 'true' && steps.prepare-maven-cache.outputs.cacheable == 'true' }}
+        uses: actions/cache/save@v4
         with:
-          name: depcheck-${{ inputs.service-name }}
-          path: |
-            ${{ inputs.service-dir }}/target/dependency-check-report.html
-            ${{ inputs.service-dir }}/target/dependency-check-report.json
-          if-no-files-found: warn
-          retention-days: 3
+          path: ~/.m2/repository
+          key: maven-repository-v2-${{ runner.os }}-jdk17-${{ inputs.service-dir }}-${{ hashFiles(format('{0}/pom.xml', inputs.service-dir)) }}

@@ -5,4 +5,4 @@ RUN groupadd -r pharma && useradd -r -g pharma pharma
 COPY target/*.jar app.jar
 USER pharma
 EXPOSE 8082
-ENTRYPOINT ["java", "-jar", "-Djava.security.egd=file:/dev/./urandom", "app.jar"]
+ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]

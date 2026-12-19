@@ -1,4 +1,4 @@
-name: CI/CD — drug-catalog-service
+name: 🚀 CI/CD — drug-catalog-service
 
 # Triggers on push to develop / release branches only.
 # Feature branches and PRs → ci-pr-drug-catalog.yml
@@ -11,18 +11,11 @@ on:
     paths:
       - "drug-catalog-service/**"
       - ".github/workflows/ci-drug-catalog.yml"
+      - ".github/workflows/_java-build.yml"
   workflow_dispatch:
-    inputs:
-      ref:
-        description: "Branch to build"
-        required: false
-        default: "develop"
 
 permissions:
-  id-token: write
   contents: read
-  security-events: write
-  actions: read
 
 env:
   AWS_REGION: eu-north-1
@@ -32,18 +25,23 @@ env:
 
 jobs:
   build:
-    name: "Build & Security Gates (drug-catalog)"
+    name: "🏗️ Build & Security Gates (drug-catalog-service)"
     uses: ./.github/workflows/_java-build.yml
+    permissions:
+      id-token: write
+      contents: read
     with:
       service-name: drug-catalog-service
       service-dir: drug-catalog-service
       ecr-repository: drug-catalog-service
       aws-region: eu-north-1
       needs-database: true
-    secrets: inherit
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
   deploy-dev:
-    name: "🚀 Deploy drug-catalog → DEV"
+    name: "🚀 Deploy drug-catalog-service → DEV"
     needs: build
     runs-on: ubuntu-latest
     environment: dev
@@ -56,6 +54,13 @@ jobs:
           repository: ${{ env.GITOPS_REPO }}
           token: ${{ secrets.GITOPS_TOKEN }}
           path: _gitops
+
+      - name: Install yq
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/mikefarah/yq/releases/download/v4.44.3/yq_linux_amd64 \
+            --output /tmp/yq
+          sudo install -m 0755 /tmp/yq /usr/local/bin/yq
 
       - name: Update image tag — DEV
         env:
