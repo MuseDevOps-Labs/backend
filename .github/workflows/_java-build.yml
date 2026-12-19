@@ -67,7 +67,7 @@ jobs:
     name: Build and push ${{ inputs.service-name }}
     runs-on: ubuntu-latest
     env:
-      MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5"
+      MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5 -Dmaven.artifact.threads=1"
 
     permissions:
       id-token: write
@@ -123,10 +123,11 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
+          cache-dependency-path: ${{ inputs.service-dir }}/pom.xml
 
       - name: Maven verify
         working-directory: ${{ inputs.service-dir }}
-        run: mvn --batch-mode --no-transfer-progress verify
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" mvn --batch-mode --no-transfer-progress verify
 
       # --------------------------------------------------
       # 2. Java 21 — SonarCloud requires Java 21+
@@ -155,7 +156,8 @@ jobs:
             exit 1
           fi
 
-          mvn --batch-mode \
+          bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
+            mvn --batch-mode \
             org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.organization="$SONAR_ORG" \
@@ -225,7 +227,8 @@ jobs:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         shell: bash
         run: |
-          if mvn --batch-mode \
+          if bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
+            mvn --batch-mode \
             org.owasp:dependency-check-maven:12.1.0:check \
             -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
             -DnvdApiDelay=5000 \
