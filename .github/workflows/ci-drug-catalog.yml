@@ -24,7 +24,7 @@ env:
   GITOPS_SERVICE_NAME: catalog-service
 
 jobs:
-  build-and-security-gates:
+  build:
     name: "🏗️ Build & Security Gates (drug-catalog-service)"
     uses: ./.github/workflows/_java-build.yml
     permissions:
@@ -42,7 +42,7 @@ jobs:
 
   deploy-dev:
     name: "🚀 Deploy drug-catalog-service → DEV"
-    needs: build-and-security-gates
+    needs: build
     runs-on: ubuntu-latest
     environment: dev
     steps:
@@ -64,7 +64,7 @@ jobs:
 
       - name: Update image tag — DEV
         env:
-          IMAGE_TAG: ${{ needs.build-and-security-gates.outputs.image-tag }}
+          IMAGE_TAG: ${{ needs.build.outputs.image-tag }}
           SVC: ${{ env.GITOPS_SERVICE_NAME }}
         run: |
           yq e ".image.tag = \"${IMAGE_TAG}\"" -i \

@@ -18,7 +18,7 @@ env:
   GITOPS_REPO: ${{ vars.GITOPS_REPO }}
 
 jobs:
-  build-and-security-gates:
+  build:
     name: "🏗️ Build & Security Gates (notification-service)"
     uses: ./.github/workflows/_node-build.yml
     permissions:
@@ -35,7 +35,7 @@ jobs:
 
   deploy-dev:
     name: "🚀 Deploy notification-service → DEV"
-    needs: build-and-security-gates
+    needs: build
     runs-on: ubuntu-latest
     environment: dev
     steps:
@@ -57,7 +57,7 @@ jobs:
 
       - name: Update image tag — DEV
         env:
-          IMAGE_TAG: ${{ needs.build-and-security-gates.outputs.image-tag }}
+          IMAGE_TAG: ${{ needs.build.outputs.image-tag }}
         run: |
           yq e ".image.tag = \"${IMAGE_TAG}\"" -i \
             "_gitops/envs/dev/values-notification-service.yaml"
