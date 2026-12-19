@@ -11,8 +11,9 @@ fi
 
 temp_dir="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 response_file="$(mktemp "${temp_dir%/}/nvd-response.XXXXXX")"
+response_headers="$(mktemp "${temp_dir%/}/nvd-headers.XXXXXX")"
 curl_config="$(mktemp "${temp_dir%/}/nvd-curl.XXXXXX")"
-trap 'rm -f "$response_file" "$curl_config"' EXIT
+trap 'rm -f "$response_file" "$response_headers" "$curl_config"' EXIT
 
 printf 'header = "apiKey: %s"\n' "$NVD_API_KEY" > "$curl_config"
 unset NVD_API_KEY
@@ -47,7 +48,22 @@ report_failure() {
       400) message="NVD rejected the request (HTTP 400); verify the query parameters." ;;
       401) message="NVD rejected authentication (HTTP 401); verify the repository NVD_API_KEY secret." ;;
       403) message="NVD denied the request (HTTP 403); verify the repository NVD_API_KEY secret and quota." ;;
-      404) message="NVD CVE API 2.0 returned HTTP 404; verify endpoint availability." ;;
+      404)
+        case "$(classify_404_message)" in
+          invalid_api_key)
+            message="NVD rejected the API key (HTTP 404). Replace the NVD_API_KEY GitHub Actions repository secret with a valid, activated NVD API key."
+            ;;
+          endpoint_not_found)
+            message="NVD returned HTTP 404 indicating the API endpoint was not found; verify the official NVD CVE API 2.0 endpoint and request path."
+            ;;
+          other_message)
+            message="NVD returned HTTP 404 with an unrecognized message; verify endpoint configuration and NVD availability."
+            ;;
+          *)
+            message="NVD returned HTTP 404 without a message header; verify endpoint configuration and NVD availability."
+            ;;
+        esac
+        ;;
       408) message="NVD request timed out (HTTP 408)." ;;
       429) message="NVD rate limit reached (HTTP 429)." ;;
       3[0-9][0-9]) message="NVD returned an unexpected redirect (HTTP ${http_status}); refusing to forward the API key." ;;
@@ -56,41 +72,34 @@ report_failure() {
     esac
     echo "::error::${message}"
   fi
+}
 
-  if [[ -s "$response_file" ]]; then
-    message="$(python3 - "$response_file" <<'PY'
-import html
-import json
-import re
+classify_404_message() {
+  python3 - "$response_headers" <<'PY'
 import sys
 
 try:
-    with open(sys.argv[1], encoding="utf-8") as response:
-        body = json.load(response)
-except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-    try:
-        with open(sys.argv[1], encoding="utf-8", errors="replace") as response:
-            detail = response.read(2000)
-    except OSError:
-        raise SystemExit(0)
-    detail = html.unescape(re.sub(r"<[^>]*>", " ", detail))
-else:
-    if not isinstance(body, dict):
-        raise SystemExit(0)
-    detail = " | ".join(
-        str(body[key])
-        for key in ("error", "message", "path")
-        if isinstance(body.get(key), str) and body[key]
-    )
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as response:
+        lines = response.readlines()
+except OSError:
+    raise SystemExit(0)
 
-detail = re.sub(r"[\x00-\x1f\x7f]", " ", detail).replace("::", ": :")
-print(detail[:400])
+message = None
+for line in lines:
+    if line.startswith("HTTP/"):
+        message = None
+    elif line.lower().startswith("message:"):
+        message = line.split(":", 1)[1].strip().lower()
+
+if not message:
+    raise SystemExit(0)
+if "invalid apikey" in message or "invalid api key" in message:
+    print("invalid_api_key")
+elif any(term in message for term in ("not found", "unknown endpoint", "invalid endpoint", "no handler")):
+    print("endpoint_not_found")
+else:
+    print("other_message")
 PY
-)"
-    if [[ -n "$message" ]]; then
-      echo "NVD response detail: ${message}"
-    fi
-  fi
 }
 
 max_attempts=5
@@ -101,6 +110,7 @@ transfer_status=0
 
 while [[ "$attempt" -le "$max_attempts" ]]; do
   : > "$response_file"
+  : > "$response_headers"
   if http_status="$(curl \
     --silent \
     --show-error \
@@ -108,6 +118,7 @@ while [[ "$attempt" -le "$max_attempts" ]]; do
     --connect-timeout 15 \
     --max-time 60 \
     --output "$response_file" \
+    --dump-header "$response_headers" \
     --write-out '%{http_code}' \
     --config "$curl_config" \
     "$endpoint")"; then
