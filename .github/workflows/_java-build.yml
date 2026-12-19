@@ -66,6 +66,8 @@ jobs:
   build-and-push:
     name: Build and push ${{ inputs.service-name }}
     runs-on: ubuntu-latest
+    env:
+      MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5"
 
     permissions:
       id-token: write

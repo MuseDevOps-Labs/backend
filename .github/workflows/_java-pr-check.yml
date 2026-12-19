@@ -41,6 +41,8 @@ jobs:
   pr-check:
     name: PR Check (${{ inputs.service-name }})
     runs-on: ubuntu-latest
+    env:
+      MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5"
 
     permissions:
       contents: read
