@@ -163,3 +163,11 @@ jobs:
           cosign verify "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" \
             --certificate-identity-regexp="^https://github.com/${GITHUB_REPOSITORY}/" \
             --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
+
+      - name: 📝 Build Summary
+        if: ${{ always() }}
+        env:
+          SERVICE_NAME: ${{ inputs.service-name }}
+        run: |
+          printf 'Build & Security Gates (%s) / Build · SAST · Scan · Push · Sign (%s) summary\n' \
+            "$SERVICE_NAME" "$SERVICE_NAME" >> "$GITHUB_STEP_SUMMARY"

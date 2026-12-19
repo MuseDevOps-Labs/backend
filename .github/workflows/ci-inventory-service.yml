@@ -22,7 +22,7 @@ env:
   GITOPS_REPO: ${{ vars.GITOPS_REPO }}
 
 jobs:
-  build:
+  build-and-security-gates:
     name: "🏗️ Build & Security Gates (inventory-service)"
     uses: ./.github/workflows/_java-build.yml
     permissions:
@@ -40,7 +40,7 @@ jobs:
 
   deploy-dev:
     name: "🚀 Deploy inventory-service → DEV"
-    needs: build
+    needs: build-and-security-gates
     runs-on: ubuntu-latest
     environment: dev
     steps:
@@ -62,7 +62,7 @@ jobs:
 
       - name: Update image tag — DEV
         env:
-          IMAGE_TAG: ${{ needs.build.outputs.image-tag }}
+          IMAGE_TAG: ${{ needs.build-and-security-gates.outputs.image-tag }}
         run: |
           yq e ".image.tag = \"${IMAGE_TAG}\"" -i \
             "_gitops/envs/dev/values-inventory-service.yaml"

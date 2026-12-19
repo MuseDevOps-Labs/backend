@@ -358,7 +358,7 @@ jobs:
       # 8. Push image to ECR
       # --------------------------------------------------
 
-      - name: 📤 Push to ECR
+      - name: 📤 Push to Amazon ECR
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -399,3 +399,11 @@ jobs:
           cosign verify "${IMAGE}" \
             --certificate-identity-regexp="^https://github.com/${GITHUB_REPOSITORY}/" \
             --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
+
+      - name: 📝 Build Summary
+        if: ${{ always() }}
+        env:
+          SERVICE_NAME: ${{ inputs.service-name }}
+        run: |
+          printf 'Build & Security Gates (%s) / Build · SAST · Scan · Push · Sign (%s) summary\n' \
+            "$SERVICE_NAME" "$SERVICE_NAME" >> "$GITHUB_STEP_SUMMARY"

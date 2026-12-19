@@ -28,7 +28,7 @@ env:
 
 jobs:
   # ── 1. Build: Maven · SonarCloud · OWASP Dep · Trivy · ECR · Cosign ────────
-  build:
+  build-and-security-gates:
     name: "🏗️ Build & Security Gates (api-gateway)"
     uses: ./.github/workflows/_java-build.yml
     permissions:
@@ -47,7 +47,7 @@ jobs:
   # ── 2. Deploy to DEV (direct commit — ArgoCD auto-syncs) ──────────────────
   deploy-dev:
     name: "🚀 Deploy api-gateway → DEV"
-    needs: build
+    needs: build-and-security-gates
     runs-on: ubuntu-latest
     environment: dev
     steps:
@@ -69,7 +69,7 @@ jobs:
 
       - name: Update image tag — DEV
         env:
-          IMAGE_TAG: ${{ needs.build.outputs.image-tag }}
+          IMAGE_TAG: ${{ needs.build-and-security-gates.outputs.image-tag }}
         run: |
           yq e ".image.tag = \"${IMAGE_TAG}\"" -i \
             "_gitops/envs/dev/values-api-gateway.yaml"
