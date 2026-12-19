@@ -69,14 +69,31 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v3-${{ steps.cache-date.outputs.date }}
           restore-keys: |
-            owasp-nvd-${{ runner.os }}-dc12.1.0-v2-
+            owasp-nvd-${{ runner.os }}-dc12.1.0-v3-
 
       - name: Validate NVD API key and connectivity
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/nvd-api-preflight.sh"
+
+      - name: Update NVD vulnerability database
+        id: nvd-update
+        working-directory: .
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
+            mvn --batch-mode --no-transfer-progress \
+            -f api-gateway/pom.xml \
+            org.owasp:dependency-check-maven:12.1.0:update-only \
+            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
+            -DnvdApiDelay=6000 \
+            -DnvdMaxRetryCount=20 \
+            -DnvdApiResultsPerPage=2000 \
+            -DnvdValidForHours=24 \
+            -DdataDirectory="${HOME}/.owasp/dependency-check-data"
 
       - name: Run Dependency-Check for all Java services
         id: scan
@@ -102,8 +119,9 @@ jobs:
               -f "${service}/pom.xml" \
               org.owasp:dependency-check-maven:12.1.0:check \
               -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
-              -DnvdApiDelay=3500 \
-              -DnvdMaxRetryCount=10 \
+              -DnvdApiDelay=6000 \
+              -DnvdMaxRetryCount=20 \
+              -DnvdApiResultsPerPage=2000 \
               -DnvdValidForHours=24 \
               -DfailBuildOnCVSS=7 \
               -Dformats=HTML,JSON \
@@ -133,11 +151,11 @@ jobs:
           fi
 
       - name: Save updated OWASP NVD database cache
-        if: ${{ always() && steps.scan.outputs.database_ready == 'true' && steps.nvd-cache.outputs.cache-hit != 'true' }}
+        if: ${{ always() && steps.nvd-update.outcome == 'success' && steps.nvd-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v3-${{ steps.cache-date.outputs.date }}
 
       - name: Upload Dependency-Check reports
         if: always()

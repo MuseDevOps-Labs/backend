@@ -50,7 +50,7 @@ on:
     secrets:
       SONAR_TOKEN:
         description: "SonarCloud token"
-        required: false
+        required: true
 
 jobs:
   build-and-push:
@@ -94,8 +94,8 @@ jobs:
         working-directory: ${{ inputs.service-dir }}
         run: |
           if [ -z "${SONAR_TOKEN}" ]; then
-            echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
-            exit 0
+            echo "::error::SONAR_TOKEN is not configured; cannot run the required SonarCloud SAST scan."
+            exit 1
           fi
           test -n "$SONAR_ORG" || { echo "::error::SONAR_ORG is missing"; exit 1; }
           test -n "$SONAR_PROJECT_KEY" || { echo "::error::SONAR_PROJECT_KEY is missing"; exit 1; }

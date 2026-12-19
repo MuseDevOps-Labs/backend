@@ -57,7 +57,7 @@ on:
     secrets:
       SONAR_TOKEN:
         description: "SonarCloud token"
-        required: false
+        required: true
       NVD_API_KEY:
         description: "NIST NVD API key"
         required: false
@@ -162,8 +162,8 @@ jobs:
           SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
           if [ -z "$SONAR_TOKEN" ]; then
-            echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
-            exit 0
+            echo "::error::SONAR_TOKEN is not configured; cannot run the required SonarCloud SAST scan."
+            exit 1
           fi
 
           if [ -z "$SONAR_ORG" ] || [ -z "$SONAR_PROJECT_KEY" ]; then
@@ -194,14 +194,30 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v3-${{ steps.cache-date.outputs.date }}
           restore-keys: |
-            owasp-nvd-${{ runner.os }}-dc12.1.0-v2-
+            owasp-nvd-${{ runner.os }}-dc12.1.0-v3-
 
       - name: Validate NVD API key and connectivity
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/nvd-api-preflight.sh"
+
+      - name: Update NVD vulnerability database
+        id: nvd-update
+        working-directory: ${{ inputs.service-dir }}
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
+            mvn --batch-mode --no-transfer-progress \
+            org.owasp:dependency-check-maven:12.1.0:update-only \
+            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
+            -DnvdApiDelay=6000 \
+            -DnvdMaxRetryCount=20 \
+            -DnvdApiResultsPerPage=2000 \
+            -DnvdValidForHours=24 \
+            -DdataDirectory="${HOME}/.owasp/dependency-check-data"
 
       - name: 🛡️ Dependency Scan — OWASP
         id: dependency-check
@@ -210,12 +226,15 @@ jobs:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         shell: bash
         run: |
+          rm -f target/dependency-check-report.json
+
           if bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" \
-            mvn --batch-mode \
+            mvn --batch-mode --no-transfer-progress \
             org.owasp:dependency-check-maven:12.1.0:check \
             -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
-            -DnvdApiDelay=5000 \
-            -DnvdMaxRetryCount=10 \
+            -DnvdApiDelay=6000 \
+            -DnvdMaxRetryCount=20 \
+            -DnvdApiResultsPerPage=2000 \
             -DnvdValidForHours=24 \
             -DfailBuildOnCVSS=7 \
             -DossindexAnalyzerEnabled=false \
@@ -236,11 +255,11 @@ jobs:
           exit "$scan_status"
 
       - name: Save updated OWASP Dependency-Check database
-        if: ${{ always() && steps.dependency-check.outputs.database_ready == 'true' && steps.nvd-cache.outputs.cache-hit != 'true' }}
+        if: ${{ always() && steps.nvd-update.outcome == 'success' && steps.nvd-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v2-${{ steps.cache-date.outputs.date }}
+          key: owasp-nvd-${{ runner.os }}-dc12.1.0-v3-${{ steps.cache-date.outputs.date }}
 
       # --------------------------------------------------
       # 4. Configure AWS using GitHub OIDC
