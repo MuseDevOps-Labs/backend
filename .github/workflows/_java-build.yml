@@ -64,7 +64,7 @@ on:
 
 jobs:
   build-and-push:
-    name: Build and push ${{ inputs.service-name }}
+    name: 🏗️ Build & Security Gates (${{ inputs.service-name }})
     runs-on: ubuntu-latest
     env:
       MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5 -Dmaven.artifact.threads=1"
@@ -141,7 +141,7 @@ jobs:
             find "$repository" -type f \( -name '*.lastUpdated' -o -name '*.part' -o -name '*.part.lock' \) -delete
           fi
 
-      - name: Maven verify
+      - name: 📦 Build
         working-directory: ${{ inputs.service-dir }}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/maven-retry.sh" mvn --batch-mode --no-transfer-progress verify
 
@@ -155,7 +155,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: SonarCloud SAST
+      - name: 🔍 SAST — SonarCloud
         working-directory: ${{ inputs.service-dir }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -236,7 +236,7 @@ jobs:
 
           echo "NVD API key and response validated."
 
-      - name: OWASP dependency check
+      - name: 🛡️ Dependency Scan — OWASP
         id: dependency-check
         working-directory: ${{ inputs.service-dir }}
         env:
@@ -320,7 +320,7 @@ jobs:
       # 6. Build Docker image
       # --------------------------------------------------
 
-      - name: Build Docker image
+      - name: 🐳 Docker Build
         id: tag
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
@@ -339,7 +339,7 @@ jobs:
       # 7. Trivy — container vulnerability scan
       # --------------------------------------------------
 
-      - name: Scan image with Trivy
+      - name: 🛡️ Container Scan — Trivy
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -358,7 +358,7 @@ jobs:
       # 8. Push image to ECR
       # --------------------------------------------------
 
-      - name: Push image to Amazon ECR
+      - name: 📤 Push to ECR
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -378,7 +378,7 @@ jobs:
       # 10. Keyless Cosign image signing
       # --------------------------------------------------
 
-      - name: Sign container image with Cosign
+      - name: 🔏 Sign Image — Cosign
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -388,7 +388,7 @@ jobs:
 
           cosign sign --yes "${IMAGE}"
 
-      - name: Verify image signature
+      - name: ✅ Verify Image Signature
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}

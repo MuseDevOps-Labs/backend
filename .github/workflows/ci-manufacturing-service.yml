@@ -1,4 +1,4 @@
-name: CI/CD — manufacturing-service
+name: 🚀 CI/CD — manufacturing-service
 
 # Triggers on push to develop / release branches only.
 # Feature branches and PRs → ci-pr-manufacturing-service.yml
@@ -23,7 +23,7 @@ env:
 
 jobs:
   build:
-    name: "Build & Security Gates (manufacturing-service)"
+    name: "🏗️ Build & Security Gates (manufacturing-service)"
     uses: ./.github/workflows/_java-build.yml
     permissions:
       id-token: write

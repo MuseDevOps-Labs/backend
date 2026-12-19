@@ -1,4 +1,4 @@
-name: CI/CD — notification-service
+name: 🚀 CI/CD — notification-service
 
 on:
   push:
@@ -19,7 +19,7 @@ env:
 
 jobs:
   build:
-    name: Build & Security Gates
+    name: "🏗️ Build & Security Gates (notification-service)"
     uses: ./.github/workflows/_node-build.yml
     permissions:
       id-token: write
@@ -34,7 +34,7 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   deploy-dev:
-    name: Deploy — DEV
+    name: "🚀 Deploy notification-service → DEV"
     needs: build
     runs-on: ubuntu-latest
     environment: dev

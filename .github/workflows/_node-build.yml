@@ -54,7 +54,7 @@ on:
 
 jobs:
   build-and-push:
-    name: Build and push ${{ inputs.service-name }}
+    name: 🏗️ Build & Security Gates (${{ inputs.service-name }})
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -64,7 +64,8 @@ jobs:
       registry: ${{ steps.login-ecr.outputs.registry }}
 
     steps:
-      - uses: actions/checkout@v5
+      - name: 📥 Checkout source
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -73,19 +74,19 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ inputs.service-dir }}/package-lock.json
 
-      - name: Install dependencies
+      - name: 📦 Install Dependencies
         working-directory: ${{ inputs.service-dir }}
         run: npm ci
 
-      - name: ESLint
+      - name: 🧹 Lint — ESLint
         working-directory: ${{ inputs.service-dir }}
         run: npx eslint . --max-warnings 0
 
-      - name: Unit tests
+      - name: 🧪 Unit Tests
         working-directory: ${{ inputs.service-dir }}
         run: npm test -- --coverage --runInBand
 
-      - name: SonarCloud scan
+      - name: 🔍 SAST — SonarCloud
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_ORG: ${{ vars.SONAR_ORG }}
@@ -106,7 +107,7 @@ jobs:
             -Dsonar.sources=src \
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
 
-      - name: npm audit
+      - name: 🛡️ Dependency Scan — npm audit
         working-directory: ${{ inputs.service-dir }}
         run: npm audit --audit-level=high
 
@@ -120,7 +121,7 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build, scan, and push image
+      - name: 🐳 Docker Build, Scan & Push to ECR
         id: tag
         working-directory: ${{ inputs.service-dir }}
         env:
@@ -145,7 +146,7 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@v3
 
-      - name: Sign container image with Cosign
+      - name: 🔏 Sign Image — Cosign
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -153,7 +154,7 @@ jobs:
           IMAGE_TAG="${{ steps.tag.outputs.image_tag }}"
           cosign sign --yes "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
 
-      - name: Verify image signature
+      - name: ✅ Verify Image Signature
         env:
           ECR_REPOSITORY: ${{ inputs.ecr-repository }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}

@@ -1,4 +1,4 @@
-name: CI/CD — qc-service
+name: 🚀 CI/CD — qc-service
 
 on:
   push:
@@ -19,7 +19,7 @@ env:
 
 jobs:
   build:
-    name: "Build & Security Gates (qc-service)"
+    name: "🏗️ Build & Security Gates (qc-service)"
     uses: ./.github/workflows/_java-build.yml
     permissions:
       id-token: write

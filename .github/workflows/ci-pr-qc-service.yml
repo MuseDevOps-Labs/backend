@@ -1,4 +1,4 @@
-name: PR Check — qc-service
+name: 🔍 PR Checks — qc-service
 
 on:
   push:
@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (qc-service)"
     uses: ./.github/workflows/_java-pr-check.yml
     with:
       service-name: qc-service

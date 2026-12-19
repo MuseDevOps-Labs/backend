@@ -1,4 +1,4 @@
-name: CI/CD — drug-catalog-service
+name: 🚀 CI/CD — drug-catalog-service
 
 # Triggers on push to develop / release branches only.
 # Feature branches and PRs → ci-pr-drug-catalog.yml
@@ -25,7 +25,7 @@ env:
 
 jobs:
   build:
-    name: "Build & Security Gates (drug-catalog)"
+    name: "🏗️ Build & Security Gates (drug-catalog-service)"
     uses: ./.github/workflows/_java-build.yml
     permissions:
       id-token: write
@@ -41,7 +41,7 @@ jobs:
       NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
   deploy-dev:
-    name: "🚀 Deploy drug-catalog → DEV"
+    name: "🚀 Deploy drug-catalog-service → DEV"
     needs: build
     runs-on: ubuntu-latest
     environment: dev

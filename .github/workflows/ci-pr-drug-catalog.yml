@@ -1,4 +1,4 @@
-name: PR Check — drug-catalog
+name: 🔍 PR Checks — drug-catalog-service
 
 on:
   push:
@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (drug-catalog-service)"
     uses: ./.github/workflows/_java-pr-check.yml
     with:
       service-name: drug-catalog-service

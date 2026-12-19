@@ -31,7 +31,7 @@ on:
 
 jobs:
   pr-check:
-    name: Check ${{ inputs.service-name }}
+    name: 🔍 PR Checks (${{ inputs.service-name }})
     runs-on: ubuntu-latest
     permissions:
       contents: read

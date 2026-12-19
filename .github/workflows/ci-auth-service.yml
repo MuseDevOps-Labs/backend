@@ -1,4 +1,4 @@
-name: CI/CD — auth-service
+name: 🚀 CI/CD — auth-service
 
 # Triggers on push to develop / release branches only.
 # Feature branches and PRs → ci-pr-auth-service.yml
@@ -23,7 +23,7 @@ env:
 
 jobs:
   build:
-    name: "Build & Security Gates (auth-service)"
+    name: "🏗️ Build & Security Gates (auth-service)"
     uses: ./.github/workflows/_java-build.yml
     permissions:
       id-token: write

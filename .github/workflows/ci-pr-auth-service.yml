@@ -1,4 +1,4 @@
-name: PR Check — auth-service
+name: 🔍 PR Checks — auth-service
 
 on:
   push:
@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (auth-service)"
     uses: ./.github/workflows/_java-pr-check.yml
     with:
       service-name: auth-service

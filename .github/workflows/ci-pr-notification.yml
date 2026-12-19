@@ -1,4 +1,4 @@
-name: PR Check — notification
+name: 🔍 PR Checks — notification-service
 
 on:
   push:
@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (notification-service)"
     uses: ./.github/workflows/_node-pr-check.yml
     with:
       service-name: notification-service

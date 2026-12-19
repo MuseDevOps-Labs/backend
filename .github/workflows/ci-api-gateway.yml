@@ -1,4 +1,4 @@
-name: CI/CD — api-gateway
+name: 🚀 CI/CD — api-gateway
 
 # Triggers on push to develop / release branches only.
 # Feature branches and PRs → ci-pr-api-gateway.yml
@@ -29,7 +29,7 @@ env:
 jobs:
   # ── 1. Build: Maven · SonarCloud · OWASP Dep · Trivy · ECR · Cosign ────────
   build:
-    name: Build & Security Gates
+    name: "🏗️ Build & Security Gates (api-gateway)"
     uses: ./.github/workflows/_java-build.yml
     permissions:
       id-token: write
@@ -46,7 +46,7 @@ jobs:
 
   # ── 2. Deploy to DEV (direct commit — ArgoCD auto-syncs) ──────────────────
   deploy-dev:
-    name: Deploy — DEV
+    name: "🚀 Deploy api-gateway → DEV"
     needs: build
     runs-on: ubuntu-latest
     environment: dev

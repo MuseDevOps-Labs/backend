@@ -1,4 +1,4 @@
-name: PR Check — Java Dependency Security
+name: 🛡️ Java Dependency Security — All Java Services
 
 on:
   push:
@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   dependency-check:
-    name: Dependency-Check (all Java services)
+    name: 🛡️ Dependency Scan (all Java services)
     runs-on: ubuntu-latest
     env:
       MAVEN_OPTS: "-Dmaven.wagon.http.retryHandler.count=5"

@@ -1,4 +1,4 @@
-name: PR Check — api-gateway
+name: 🔍 PR Checks — api-gateway
 
 # Runs on feature/fix/chore branches and PRs to develop.
 # Lint + test + SAST only. No Docker, no ECR, no deploy.
@@ -22,6 +22,7 @@ permissions:
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (api-gateway)"
     uses: ./.github/workflows/_java-pr-check.yml
     with:
       service-name: api-gateway

@@ -1,4 +1,4 @@
-name: PR Check — manufacturing-service
+name: 🔍 PR Checks — manufacturing-service
 
 on:
   push:
@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   pr-check:
+    name: "🔍 PR Checks (manufacturing-service)"
     uses: ./.github/workflows/_java-pr-check.yml
     with:
       service-name: manufacturing-service
