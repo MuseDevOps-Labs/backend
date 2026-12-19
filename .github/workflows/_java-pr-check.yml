@@ -1,13 +1,11 @@
 # Reusable — Lightweight Java PR / Feature Branch Check
 #
-# Used by ci-pr-<service>.yml workflows on feat-*, fix-*, chore-* branches and PRs.
-# Intentionally stops before Docker — no image build, no ECR push, no Cosign.
-# Goal: fast feedback (~5 min) for developers without burning ECR storage or runner time.
-#
 # Stages:
-#   1. Maven verify  — unit/integration tests + JaCoCo coverage
-#   2. SonarCloud    — SAST + code quality + coverage analysis
-#   3. OWASP Dep Chk — CVSS >= 7.0 reported (non-blocking)
+#   1. Maven verify — Java 17, tests and JaCoCo coverage
+#   2. SonarCloud — Java 21, SAST and code quality
+#   3. OWASP Dependency Check — CVSS >= 7, non-blocking
+#
+# No Docker build, ECR push, or Cosign signing.
 
 name: Reusable — Java PR Check (no Docker)
 
@@ -15,44 +13,75 @@ on:
   workflow_call:
     inputs:
       service-name:
+        description: "Service name"
         required: true
         type: string
+
       service-dir:
+        description: "Service directory relative to repository root"
         required: true
         type: string
+
       needs-database:
+        description: "Start PostgreSQL for integration tests"
         required: false
         type: boolean
         default: false
+
     secrets:
-      NVD_API_KEY:
-        description: "NIST NVD API key — higher rate limits + faster OWASP NVD updates"
-        required: false
       SONAR_TOKEN:
         description: "SonarCloud token"
         required: false
 
+      NVD_API_KEY:
+        description: "NIST NVD API key"
+        required: false
+
 jobs:
   pr-check:
-    name: Check ${{ inputs.service-name }}
+    name: PR Check (${{ inputs.service-name }})
     runs-on: ubuntu-latest
+
     permissions:
       contents: read
-
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_DB: pharma
-          POSTGRES_USER: pharma
-          POSTGRES_PASSWORD: pharma
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+      pull-requests: read
+      actions: read
 
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # --------------------------------------------------
+      # 1. PostgreSQL — only when required
+      # --------------------------------------------------
+
+      - name: Start PostgreSQL
+        if: ${{ inputs.needs-database }}
+        run: |
+          docker run --detach \
+            --name pharma-test-db \
+            --env POSTGRES_DB=testdb \
+            --env POSTGRES_USER=testuser \
+            --env POSTGRES_PASSWORD=testpass \
+            --publish 5432:5432 \
+            postgres:15-alpine
+
+          for attempt in $(seq 1 30); do
+            if docker exec pharma-test-db pg_isready -U testuser -d testdb; then
+              echo "PostgreSQL is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::PostgreSQL did not become ready within 60 seconds."
+          exit 1
+
+      # --------------------------------------------------
+      # 2. Java 17 — Maven build and tests
+      # --------------------------------------------------
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -64,28 +93,100 @@ jobs:
       - name: Maven verify
         working-directory: ${{ inputs.service-dir }}
         env:
-          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/pharma
-          SPRING_DATASOURCE_USERNAME: pharma
-          SPRING_DATASOURCE_PASSWORD: pharma
-        run: mvn --batch-mode --update-snapshots verify
+          SPRING_DATASOURCE_URL: ${{ inputs.needs-database && 'jdbc:postgresql://localhost:5432/testdb' || '' }}
+          SPRING_DATASOURCE_USERNAME: ${{ inputs.needs-database && 'testuser' || '' }}
+          SPRING_DATASOURCE_PASSWORD: ${{ inputs.needs-database && 'testpass' || '' }}
+        run: mvn --batch-mode --no-transfer-progress verify
 
-      - name: SonarCloud scan
+      # --------------------------------------------------
+      # 3. Upload JaCoCo coverage report
+      # --------------------------------------------------
+
+      - name: Upload JaCoCo coverage report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage-${{ inputs.service-name }}
+          path: ${{ inputs.service-dir }}/target/site/jacoco/
+          if-no-files-found: warn
+          retention-days: 3
+
+      # --------------------------------------------------
+      # 4. Java 21 — SonarCloud scanner
+      # --------------------------------------------------
+
+      - name: Set up JDK 21 for SonarCloud
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Verify Java 21 for SonarCloud
+        run: |
+          java -version
+          mvn -version
+          echo "JAVA_HOME=$JAVA_HOME"
+
+      - name: SonarCloud analysis
         working-directory: ${{ inputs.service-dir }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_ORG: ${{ vars.SONAR_ORG }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_BACKEND }}
         run: |
-          if [ -n "${SONAR_TOKEN}" ]; then
-            mvn --batch-mode sonar:sonar
-          else
-            echo "SONAR_TOKEN is not configured; skipping SonarCloud scan."
-          fi
+          test -n "$SONAR_TOKEN" || { echo "SONAR_TOKEN is missing"; exit 1; }
+          test -n "$SONAR_ORG" || { echo "SONAR_ORG is missing"; exit 1; }
+          test -n "$SONAR_PROJECT_KEY" || { echo "SONAR_PROJECT_KEY is missing"; exit 1; }
 
-      - name: OWASP dependency check
+          mvn --batch-mode \
+            org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.organization="$SONAR_ORG" \
+            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+            -Dsonar.token="$SONAR_TOKEN" \
+            -Dsonar.java.binaries=target/classes \
+            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+
+      # --------------------------------------------------
+      # 5. Cache OWASP NVD database
+      # --------------------------------------------------
+
+      - name: Cache OWASP NVD database
+        uses: actions/cache@v4
+        with:
+          path: ~/.owasp/dependency-check-data
+          key: owasp-nvd-${{ runner.os }}-${{ hashFiles(format('{0}/pom.xml', inputs.service-dir)) }}
+          restore-keys: |
+            owasp-nvd-${{ runner.os }}-
+
+      # --------------------------------------------------
+      # 6. OWASP Dependency Check — non-blocking
+      # --------------------------------------------------
+
+      - name: OWASP Dependency Check
         continue-on-error: true
         working-directory: ${{ inputs.service-dir }}
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
-          mvn --batch-mode org.owasp:dependency-check-maven:12.1.0:check \
-            -DnvdApiKey="${NVD_API_KEY}"
+          mvn --batch-mode \
+            org.owasp:dependency-check-maven:12.1.0:check \
+            -DnvdApiKey="${NVD_API_KEY}" \
+            -DfailBuildOnCVSS=7 \
+            -Dformats=HTML,JSON \
+            -DdataDirectory="${HOME}/.owasp/dependency-check-data"
+
+      # --------------------------------------------------
+      # 7. Upload Dependency Check reports
+      # --------------------------------------------------
+
+      - name: Upload Dependency Check reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: depcheck-${{ inputs.service-name }}
+          path: |
+            ${{ inputs.service-dir }}/target/dependency-check-report.html
+            ${{ inputs.service-dir }}/target/dependency-check-report.json
+          if-no-files-found: warn
+          retention-days: 3
