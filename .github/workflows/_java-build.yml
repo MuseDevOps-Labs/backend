@@ -238,6 +238,7 @@ jobs:
             -DnvdApiResultsPerPage=2000 \
             -DnvdValidForHours=24 \
             -DfailBuildOnCVSS=7 \
+            -DsuppressionFiles="${GITHUB_WORKSPACE}/.github/security/dependency-check-suppressions.xml" \
             -DossindexAnalyzerEnabled=false \
             -Dformats=HTML,JSON \
             -DdataDirectory="${HOME}/.owasp/dependency-check-data"; then

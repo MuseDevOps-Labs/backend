@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <suppress until="2027-03-19Z">
+    <notes><![CDATA[
+      CVE-2026-42154 affects the Go Prometheus server remote-read endpoint.
+      micrometer-registry-prometheus is a Java client registry and its resolved
+      dependencies are io.prometheus:prometheus-metrics-* client libraries,
+      not github.com/prometheus/prometheus. Reassess this exact match before expiry.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:maven/io\.micrometer/micrometer-registry-prometheus@1\.18\.1$</packageUrl>
+    <cve>CVE-2026-42154</cve>
+  </suppress>
+</suppressions>
