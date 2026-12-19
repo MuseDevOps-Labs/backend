@@ -2,7 +2,7 @@ name: 🛡️ Java Dependency Security — All Java Services
 
 on:
   push:
-    branches: ["feat-*", "fix-*", "chore-*"]
+    branches: ["develop", "feat-*", "fix-*", "chore-*"]
     paths:
       - "api-gateway/**"
       - "auth-service/**"
@@ -14,6 +14,7 @@ on:
       - ".github/workflows/_java-pr-check.yml"
       - ".github/workflows/_java-build.yml"
       - ".github/workflows/ci-pr-*.yml"
+      - ".github/security/dependency-check-suppressions.xml"
       - ".github/workflows/ci-pr-java-security.yml"
   pull_request:
     branches: [develop, main]
@@ -28,6 +29,7 @@ on:
       - ".github/workflows/_java-pr-check.yml"
       - ".github/workflows/_java-build.yml"
       - ".github/workflows/ci-pr-*.yml"
+      - ".github/security/dependency-check-suppressions.xml"
       - ".github/workflows/ci-pr-java-security.yml"
   workflow_dispatch:
 
@@ -124,6 +126,7 @@ jobs:
               -DnvdApiResultsPerPage=2000 \
               -DnvdValidForHours=24 \
               -DfailBuildOnCVSS=7 \
+              -DsuppressionFiles="${GITHUB_WORKSPACE}/.github/security/dependency-check-suppressions.xml" \
               -Dformats=HTML,JSON \
               -DdataDirectory="${HOME}/.owasp/dependency-check-data"; then
               scan_status=0
