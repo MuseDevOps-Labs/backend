@@ -7,7 +7,7 @@ if [[ "$#" -eq 0 ]]; then
 fi
 
 max_attempts=5
-delay_seconds=10
+delay_cap_seconds=20
 log_file="$(mktemp)"
 trap 'rm -f "$log_file"' EXIT
 
@@ -36,7 +36,11 @@ for ((attempt = 1; attempt <= max_attempts; attempt++)); do
     exit "$maven_status"
   fi
 
-  echo "Maven Central returned a transient HTTP error; retrying attempt $((attempt + 1))/${max_attempts} in ${delay_seconds}s."
+  delay_seconds=$((delay_cap_seconds / 2 + RANDOM % (delay_cap_seconds / 2 + 1)))
+  echo "Maven Central returned a transient HTTP error; retrying attempt $((attempt + 1))/${max_attempts} in ${delay_seconds}s (jittered exponential backoff)."
   sleep "$delay_seconds"
-  delay_seconds=$((delay_seconds * 2))
+  delay_cap_seconds=$((delay_cap_seconds * 2))
+  if [[ "$delay_cap_seconds" -gt 120 ]]; then
+    delay_cap_seconds=120
+  fi
 done

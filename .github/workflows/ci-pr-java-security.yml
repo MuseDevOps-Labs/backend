@@ -76,39 +76,7 @@ jobs:
       - name: Validate NVD API key and connectivity
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
-        shell: bash
-        run: |
-          if [[ -z "$NVD_API_KEY" ]]; then
-            echo "::error::NVD_API_KEY is missing from GitHub Actions secrets."
-            exit 1
-          fi
-
-          response_file="${RUNNER_TEMP}/nvd-api-probe.json"
-          if ! http_status="$(curl --silent --show-error \
-            --connect-timeout 15 \
-            --max-time 60 \
-            --retry 5 \
-            --retry-delay 3 \
-            --retry-max-time 90 \
-            --output "$response_file" \
-            --write-out '%{http_code}' \
-            --header "apiKey: ${NVD_API_KEY}" \
-            'https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=1')"; then
-            echo "::error::NVD API preflight failed after retries."
-            exit 1
-          fi
-
-          if [[ "$http_status" != "200" ]]; then
-            echo "::error::NVD API returned HTTP ${http_status}; check the NVD_API_KEY secret and NVD availability."
-            exit 1
-          fi
-
-          if ! jq -e '(.vulnerabilities | type) == "array"' "$response_file" >/dev/null; then
-            echo "::error::NVD API returned an invalid response; check the NVD_API_KEY secret and NVD availability."
-            exit 1
-          fi
-
-          echo "NVD API key and response validated."
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/nvd-api-preflight.sh"
 
       - name: Run Dependency-Check for all Java services
         id: scan

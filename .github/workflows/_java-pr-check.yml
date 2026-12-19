@@ -97,8 +97,24 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: maven
-          cache-dependency-path: ${{ inputs.service-dir }}/pom.xml
+
+      - name: Restore Maven local repository cache
+        id: maven-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-repository-v2-${{ runner.os }}-jdk17-${{ inputs.service-dir }}-${{ hashFiles(format('{0}/pom.xml', inputs.service-dir)) }}
+          restore-keys: |
+            maven-repository-v2-${{ runner.os }}-jdk17-
+            setup-java-${{ runner.os }}-x64-maven-
+
+      - name: Remove stale Maven download markers
+        shell: bash
+        run: |
+          repository="$HOME/.m2/repository"
+          if [[ -d "$repository" ]]; then
+            find "$repository" -type f \( -name '*.lastUpdated' -o -name '*.part' -o -name '*.part.lock' \) -delete
+          fi
 
       - name: Maven verify
         working-directory: ${{ inputs.service-dir }}
@@ -157,3 +173,25 @@ jobs:
             -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.java.binaries=target/classes \
             -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+
+      - name: Prepare Maven cache
+        id: prepare-maven-cache
+        if: ${{ always() && steps.maven-cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: |
+          repository="$HOME/.m2/repository"
+          if [[ ! -d "$repository" ]]; then
+            exit 0
+          fi
+
+          find "$repository" -type f \( -name '*.lastUpdated' -o -name '*.part' -o -name '*.part.lock' \) -delete
+          if find "$repository" -type f \( -name '*.pom' -o -name '*.jar' \) -print -quit | grep -q .; then
+            echo "cacheable=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save Maven local repository cache
+        if: ${{ always() && steps.maven-cache.outputs.cache-hit != 'true' && steps.prepare-maven-cache.outputs.cacheable == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-repository-v2-${{ runner.os }}-jdk17-${{ inputs.service-dir }}-${{ hashFiles(format('{0}/pom.xml', inputs.service-dir)) }}
