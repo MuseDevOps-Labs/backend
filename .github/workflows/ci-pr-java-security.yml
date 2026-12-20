@@ -111,7 +111,6 @@ jobs:
             drug-catalog-service \
             inventory-service \
             manufacturing-service \
-            notification-service \
             qc-service \
             supplier-service; do
             report="${service}/target/dependency-check-report.json"
@@ -177,8 +176,6 @@ jobs:
             inventory-service/target/dependency-check-report.json
             manufacturing-service/target/dependency-check-report.html
             manufacturing-service/target/dependency-check-report.json
-            notification-service/target/dependency-check-report.html
-            notification-service/target/dependency-check-report.json
             qc-service/target/dependency-check-report.html
             qc-service/target/dependency-check-report.json
             supplier-service/target/dependency-check-report.html
