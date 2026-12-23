@@ -22,7 +22,7 @@ on:
         description: Run build and Dependency-Check without publishing or deploying
         required: false
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
