@@ -7,7 +7,9 @@
 </p>
 
 <p align="center">
-  <img src="./images/backend_architecture.png" alt="ZenPharma Backend Architecture" width="100%">
+  <img src="./images/backend_architecture.png"
+       alt="ZenPharma Backend Microservices Architecture"
+       width="100%">
 </p>
 
 \<p align="center">
