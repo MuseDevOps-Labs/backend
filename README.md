@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img src="./images/backend_architecture.png"
+  <img src="./images/backend_architecture.svg"
        alt="ZenPharma Backend Microservices Architecture"
        width="100%">
 </p>
@@ -135,7 +135,7 @@ flowchart TD
 backend/
 │
 ├── images/
-│   └── backend_architecture.png
+│   └── backend_architecture.svg
 │
 ├── api-gateway/
 ├── auth-service/
