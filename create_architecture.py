@@ -1,4 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1050" viewBox="0 0 1600 1050">
+from pathlib import Path
+
+Path("images").mkdir(exist_ok=True)
+
+svg = r'''<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1050" viewBox="0 0 1600 1050">
 <defs>
   <linearGradient id="bg" x2="1" y2="1">
     <stop stop-color="#101c35"/>
@@ -87,4 +91,8 @@
   <text x="1355" y="972" text-anchor="middle" class="heading">Terraform + Argo CD</text>
   <text x="1355" y="998" text-anchor="middle" class="small muted">IaC • GitOps Delivery</text>
 </g>
-</svg>
+</svg>'''
+
+Path("images/backend_architecture.svg").write_text(svg, encoding="utf-8")
+print("Created images/backend_architecture.svg")
+print(f"Size: {Path('images/backend_architecture.svg').stat().st_size} bytes")

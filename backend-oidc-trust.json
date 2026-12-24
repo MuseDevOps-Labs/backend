@@ -1,0 +1,30 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::426197263065:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+        },
+        "StringLike": {
+          "token.actions.githubusercontent.com:sub": [
+            "repo:MuseDevOps-Labs@358087454/frontend@1462302599:ref:refs/heads/main",
+            "repo:MuseDevOps-Labs@358087454/frontend@1462302599:ref:refs/heads/develop",
+            "repo:MuseDevOps-Labs@358087454/frontend@1462302599:ref:refs/heads/release/*",
+            "repo:MuseDevOps-Labs@358087454/backend@1462303217:ref:refs/heads/main",
+            "repo:MuseDevOps-Labs@358087454/backend@1462303217:ref:refs/heads/develop",
+            "repo:MuseDevOps-Labs@358087454/backend@1462303217:ref:refs/heads/release/*",
+            "repo:MuseDevOps-Labs/backend:ref:refs/heads/main",
+            "repo:MuseDevOps-Labs/backend:ref:refs/heads/develop",
+            "repo:MuseDevOps-Labs/backend:ref:refs/heads/release/*"
+          ]
+        }
+      }
+    }
+  ]
+}
