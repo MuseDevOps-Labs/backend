@@ -1,23 +1,25 @@
 # 💊 ZenPharma Backend
 
+# 💊 ZenPharma Backend
+
 <p align="center">
   <strong>Enterprise-style pharmaceutical management platform powered by cloud-native microservices.</strong>
 </p>
 
 <p align="center">
-  <img src="docs/assets/zen-pharma.png" alt="ZenPharma Platform " width="100%">
+  <img src="./images/backend_architecture.png" alt="ZenPharma Backend Architecture" width="100%">
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Java-17-orange?logo=openjdk" alt="Java 17">
-  <img src="https://img.shields.io/badge/Spring%20Boot-Microservices-6DB33F?logo=springboot" alt="Spring Boot">
-  <img src="https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs" alt="Node.js">
-  <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker" alt="Docker">
-  <img src="https://img.shields.io/badge/Kubernetes-AWS%20EKS-326CE5?logo=kubernetes" alt="Kubernetes">
-  <img src="https://img.shields.io/badge/Terraform-Infrastructure-844FBA?logo=terraform" alt="Terraform">
-  <img src="https://img.shields.io/badge/Argo%20CD-GitOps-EF7B4D?logo=argo" alt="Argo CD">
-  <img src="https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?logo=githubactions" alt="GitHub Actions">
-</p>
+\<p align="center">
+&#x20; \<img src="[https://img.shields.io/badge/Java-17-orange?logo=openjdk](https://img.shields.io/badge/Java-17-orange?logo=openjdk)" alt="Java 17">
+&#x20; \<img src="[https://img.shields.io/badge/Spring%20Boot-Microservices-6DB33F?logo=springboot](https://img.shields.io/badge/Spring%20Boot-Microservices-6DB33F?logo=springboot)" alt="Spring Boot">
+&#x20; \<img src="[https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs)" alt="Node.js">
+&#x20; \<img src="[https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker](https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker)" alt="Docker">
+&#x20; \<img src="[https://img.shields.io/badge/Kubernetes-AWS%20EKS-326CE5?logo=kubernetes](https://img.shields.io/badge/Kubernetes-AWS%20EKS-326CE5?logo=kubernetes)" alt="Kubernetes">
+&#x20; \<img src="[https://img.shields.io/badge/Terraform-Infrastructure-844FBA?logo=terraform](https://img.shields.io/badge/Terraform-Infrastructure-844FBA?logo=terraform)" alt="Terraform">
+&#x20; \<img src="[https://img.shields.io/badge/Argo%20CD-GitOps-EF7B4D?logo=argo](https://img.shields.io/badge/Argo%20CD-GitOps-EF7B4D?logo=argo)" alt="Argo CD">
+&#x20; \<img src="[https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?logo=githubactions](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?logo=githubactions)" alt="GitHub Actions">
+\</p>
 
 ---
 
@@ -25,7 +27,7 @@
 
 ZenPharma is a cloud-native pharmaceutical management platform built using a microservices architecture.
 
-This repository contains **Eight Java 17 microservices and one Node.js notification service**, designed to support pharmaceutical operations through independently deployable services.
+This repository contains **seven Java 17 microservices and one Node.js notification service**, making eight backend services in total. Each service is designed to support pharmaceutical operations through independently deployable components.
 
 The platform uses AWS infrastructure, containerization, automated CI/CD pipelines and GitOps-based deployment to Amazon EKS.
 
@@ -47,53 +49,43 @@ The platform uses AWS infrastructure, containerization, automated CI/CD pipeline
 
 ## 🏗️ Architecture
 
-```text
-                  FRONTEND
-                      |
-                      v
-               API GATEWAY
-                      |
-       +--------------+--------------+
-       |       |       |       |      |
-       v       v       v       v      v
-      AUTH   DRUG   INVENTORY  QC  SUPPLIER
-       |    CATALOG     |       |      |
-       |       |        |       |      |
-       +-------+--------+-------+------+
-                      |
-                  PostgreSQL
+### Application Architecture
 
-             MANUFACTURING SERVICE
-                      |
-               NOTIFICATION SERVICE
-                 (Node.js)
+```mermaid
+flowchart TD
+    A[Frontend] --> B[API Gateway]
+
+    B --> C[Auth Service]
+    B --> D[Drug Catalog Service]
+    B --> E[Inventory Service]
+    B --> F[Supplier Service]
+    B --> G[Manufacturing Service]
+    B --> H[QC Service]
+    B --> I[Notification Service]
+
+    C --> J[(PostgreSQL)]
+    D --> J
+    E --> J
+    F --> J
+    G --> J
+    H --> K[(H2 Database)]
+
+    I --> L[Email / SMS Providers]
 ```
 
 ### Cloud Infrastructure & Deployment
 
-```text
-              GitHub Repository
-                      |
-                      v
-               GitHub Actions
-                      |
-            Build / Test / Security
-                      |
-                      v
-                  Docker
-                      |
-                      v
-                Amazon ECR
-                      |
-                GitOps Update
-                      |
-                      v
-                  Argo CD
-                      |
-                      v
-                 Amazon EKS
-                      |
-             ZenPharma Microservices
+```mermaid
+flowchart TD
+    A[GitHub Repository] --> B[GitHub Actions]
+    B --> C[Build and Test]
+    C --> D[Security Scanning]
+    D --> E[Docker Images]
+    E --> F[Amazon ECR]
+    F --> G[GitOps Repository]
+    G --> H[Argo CD]
+    H --> I[Amazon EKS]
+    I --> J[ZenPharma Microservices]
 ```
 
 ---
@@ -139,6 +131,9 @@ The platform uses AWS infrastructure, containerization, automated CI/CD pipeline
 
 ```text
 backend/
+│
+├── images/
+│   └── backend_architecture.png
 │
 ├── api-gateway/
 ├── auth-service/
@@ -344,13 +339,9 @@ Argo CD monitors the GitOps repository and reconciles Kubernetes resources using
 
 ## 🔗 Companion Repositories
 
-| Repository                                                                         | Purpose                          |
-| ---------------------------------------------------------------------------------- | -------------------------------- |
-| [zen-infra](https://github.com/your-github-username/zen-infra)                     | Terraform and AWS infrastructure |
-| [zen-pharma-frontend](https://github.com/your-github-username/zen-pharma-frontend) | React frontend                   |
-| [zen-gitops](https://github.com/MuseDevOps-Labs/gitops)                            | Kubernetes GitOps and Argo CD    |
-
-_Replace the two placeholder repository links with their confirmed GitHub URLs._
+| Repository                                              | Purpose                       |
+| ------------------------------------------------------- | ----------------------------- |
+| [zen-gitops](https://github.com/MuseDevOps-Labs/gitops) | Kubernetes GitOps and Argo CD |
 
 ---
 
@@ -369,8 +360,8 @@ ZenPharma demonstrates practical implementation of:
 
 ---
 
-<p align="center">
-  <strong>ZenPharma — Cloud-Native Pharmaceutical Management Platform</strong>
-  <br>
-  Built with Java, Spring Boot, Node.js, Docker, Kubernetes and AWS.
-</p>
+\<p align="center">
+&#x20; \<strong>ZenPharma — Cloud-Native Pharmaceutical Management Platform\</strong>
+&#x20; \<br>
+&#x20; Built with Java, Spring Boot, Node.js, Docker, Kubernetes and AWS.
+\</p>
