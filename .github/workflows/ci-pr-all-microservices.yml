@@ -1,0 +1,78 @@
+name: All Microservices PR Checks
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  api-gateway:
+    name: API Gateway
+    uses: ./.github/workflows/_java-pr-check.yml
+    with:
+      service-name: api-gateway
+      service-dir: api-gateway
+    secrets: inherit
+
+  auth-service:
+    name: Auth Service
+    uses: ./.github/workflows/_java-pr-check.yml
+    with:
+      service-name: auth-service
+      service-dir: auth-service
+    secrets: inherit
+
+  drug-catalog-service:
+    name: Drug Catalog Service
+    uses: ./.github/workflows/_java-pr-check.yml
+    with:
+      service-name: drug-catalog-service
+      service-dir: drug-catalog-service
+    secrets: inherit
+
+  inventory-service:
+    name: Inventory Service
+    uses: ./.github/workflows/_java-pr-check.yml
+    with:
+      service-name: inventory-service
+      service-dir: inventory-service
+    secrets: inherit
+
+  manufacturing-service:
+    name: Manufacturing Service
+    uses: ./.github/workflows/_java-pr-check.yml
+    with:
+      service-name: manufacturing-service
+      service-dir: manufacturing-service
+    secrets: inherit
+
+  qc-service:
+    name: QC Service
+    uses: ./.github/workflows/_java-pr-check.yml
+    with:
+      service-name: qc-service
+      service-dir: qc-service
+    secrets: inherit
+
+  supplier-service:
+    name: Supplier Service
+    uses: ./.github/workflows/_java-pr-check.yml
+    with:
+      service-name: supplier-service
+      service-dir: supplier-service
+    secrets: inherit
+
+  notification-service:
+    name: Notification Service
+    uses: ./.github/workflows/_node-pr-check.yml
+    with:
+      service-name: notification-service
+      service-dir: notification-service
+      node-version: "22"
+    secrets: inherit

@@ -1,57 +1,114 @@
-# ZenPharma Backend
+<div align="center">
 
-**Java 17 | Spring Boot | Node.js | PostgreSQL | Docker | Kubernetes | AWS EKS | GitHub Actions | Argo CD**
+# 🚀 ZenPharma Backend
 
-![ZenPharma Backend Architecture](./images/backend_architecture.png)
+### Cloud-Native Pharmaceutical Management Platform
 
-## Project Overview
+<p align="center">
+  <img src="images/backend_architecture.webp" alt="ZenPharma Backend: Java and Node.js microservices on AWS EKS" width="100%">
+</p>
 
-ZenPharma is a cloud-native pharmaceutical management platform built using a microservices architecture and modern DevOps practices.
+**Java 17 · Spring Boot · Node.js · PostgreSQL · Docker · Kubernetes · AWS · GitHub Actions · Argo CD**
 
-This repository contains the backend microservices and their CI/CD pipelines. It demonstrates how to develop, test, build, scan, containerize, and deploy backend services using AWS, Docker, Kubernetes, GitHub Actions, and GitOps.
+</div>
 
-The backend consists of **seven Java-based microservices and one Node.js notification service**.
+<p align="center">
+  <img src="https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white" alt="Java 17"/>
+  <img src="https://img.shields.io/badge/Spring%20Boot-4.x-6DB33F?logo=springboot&logoColor=white" alt="Spring Boot"/>
+  <img src="https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white" alt="Node.js"/>
+  <img src="https://img.shields.io/badge/Docker-Containerization-2496ED?logo=docker&logoColor=white" alt="Docker"/>
+  <img src="https://img.shields.io/badge/Kubernetes-AWS%20EKS-326CE5?logo=kubernetes&logoColor=white" alt="Kubernetes"/>
+  <img src="https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions"/>
+  <img src="https://img.shields.io/badge/GitOps-Argo%20CD-EF7B4D?logo=argo&logoColor=white" alt="Argo CD"/>
+</p>
 
-## Key Features
+---
 
-- Microservices-based backend architecture.
-- RESTful APIs built with Spring Boot.
-- Node.js notification service.
-- PostgreSQL database integration.
-- Automated builds and tests with GitHub Actions.
-- Multi-stage Docker containerization.
-- Container image scanning with Trivy.
-- Dependency vulnerability scanning with OWASP Dependency-Check.
-- Code quality analysis with SonarCloud.
-- Container image signing with Cosign.
-- AWS authentication using GitHub Actions OIDC.
-- Container image management using Amazon ECR.
-- Kubernetes deployment on Amazon EKS.
-- GitOps-based continuous deployment with Argo CD.
+## 📌 Project Overview
 
-## Microservices
+ZenPharma is a cloud-native **Medicine Manufacturing Management System** built using a microservices architecture and modern DevOps engineering practices.
+
+The backend provides independent services for authentication, pharmaceutical product management, inventory, supplier operations, manufacturing, quality control, and notifications.
+
+This repository contains the backend application source code, service-specific Dockerfiles, automated tests, and CI/CD workflows.
+
+The project demonstrates the complete software delivery lifecycle, from application development and automated testing to containerization, security scanning, image publishing, and Kubernetes deployment.
+
+## 🏗️ Architecture
+
+ZenPharma follows a microservices architecture with an API Gateway acting as the central entry point for backend requests.
+
+```mermaid
+flowchart TB
+    Client["Web Frontend / API Client"]
+    Gateway["API Gateway<br/>Spring Cloud Gateway"]
+
+    subgraph Backend["ZenPharma Backend Microservices"]
+        Auth["Authentication Service"]
+        Catalog["Drug Catalog Service"]
+        Inventory["Inventory Service"]
+        Supplier["Supplier Service"]
+        Manufacturing["Manufacturing Service"]
+        QC["Quality Control Service"]
+        Notification["Notification Service<br/>Node.js"]
+    end
+
+    DB[("PostgreSQL")]
+    H2[("H2 Database")]
+
+    Client --> Gateway
+
+    Gateway --> Auth
+    Gateway --> Catalog
+    Gateway --> Inventory
+    Gateway --> Supplier
+    Gateway --> Manufacturing
+    Gateway --> QC
+    Gateway --> Notification
+
+    Auth --> DB
+    Catalog --> DB
+    Inventory --> DB
+    Supplier --> DB
+    Manufacturing --> DB
+    QC --> H2
+```
+
+### Architecture principles
+
+- **Microservices:** Separate business capabilities into independently manageable services.
+- **API Gateway:** Centralized entry point for API requests.
+- **Service isolation:** Each microservice has its own source code and build configuration.
+- **Database integration:** PostgreSQL supports the main business services.
+- **Containerization:** Docker packages applications into portable container images.
+- **Scalability:** Kubernetes provides orchestration and deployment capabilities.
+- **Automation:** GitHub Actions automates build, test, and security workflows.
+
+## 🧩 Microservices
+
+The platform consists of eight backend microservices.
 
 | Service               | Technology  | Port | Responsibility                    |
 | --------------------- | ----------- | ---: | --------------------------------- |
-| api-gateway           | Spring Boot | 8080 | API routing and entry point       |
-| auth-service          | Spring Boot | 8081 | Authentication and authorization  |
-| drug-catalog-service  | Spring Boot | 8082 | Pharmaceutical product management |
-| inventory-service     | Spring Boot | 8083 | Inventory management              |
-| supplier-service      | Spring Boot | 8084 | Supplier management               |
-| manufacturing-service | Spring Boot | 8085 | Manufacturing management          |
-| qc-service            | Spring Boot | 8086 | Quality control                   |
-| notification-service  | Node.js     | 3000 | Notifications                     |
+| API Gateway           | Spring Boot | 8080 | API routing and entry point       |
+| Auth Service          | Spring Boot | 8081 | Authentication and authorization  |
+| Drug Catalog Service  | Spring Boot | 8082 | Pharmaceutical product management |
+| Inventory Service     | Spring Boot | 8083 | Inventory management              |
+| Supplier Service      | Spring Boot | 8084 | Supplier management               |
+| Manufacturing Service | Spring Boot | 8085 | Manufacturing operations          |
+| QC Service            | Spring Boot | 8086 | Quality control                   |
+| Notification Service  | Node.js     | 3000 | Notification processing           |
 
-## Technology Stack
+## 🛠️ Technology Stack
 
 | Category               | Technology                    |
 | ---------------------- | ----------------------------- |
-| Backend Framework      | Spring Boot                   |
 | Programming Languages  | Java 17, JavaScript           |
-| Runtime                | Node.js 22                    |
+| Backend Framework      | Spring Boot                   |
 | API Gateway            | Spring Cloud Gateway          |
+| Runtime                | Node.js 22                    |
+| Build Tool             | Apache Maven                  |
 | Database               | PostgreSQL, H2                |
-| Build Tool             | Maven                         |
 | Testing                | JUnit, Mockito, Jest          |
 | Code Coverage          | JaCoCo                        |
 | Containerization       | Docker                        |
@@ -68,27 +125,11 @@ The backend consists of **seven Java-based microservices and one Node.js notific
 | Code Quality           | SonarCloud                    |
 | Image Signing          | Cosign                        |
 
-## Architecture
-
-The backend follows a microservices architecture.
-
-**Developer → GitHub → GitHub Actions → Docker → Security Scanning → Amazon ECR → GitOps → Argo CD → AWS EKS**
-
-1. Developers push code changes to GitHub.
-2. GitHub Actions starts the CI/CD pipeline.
-3. Java services are built using Maven, and the Node.js service is validated using its configured workflow.
-4. Automated tests and code quality checks are executed.
-5. Dependency and container security scans are performed.
-6. Docker images are built and tagged with the Git commit SHA.
-7. GitHub Actions authenticates to AWS using OIDC.
-8. Container images are pushed to Amazon ECR.
-9. The GitOps repository is updated with the new image tag.
-10. Argo CD detects the GitOps changes and synchronizes the Kubernetes deployments on Amazon EKS.
-
-## Repository Structure
+## 📂 Repository Structure
 
 ```text
 backend/
+│
 ├── .github/
 │   └── workflows/
 │       ├── _java-build.yml
@@ -102,6 +143,10 @@ backend/
 │       └── supplier-service.yml
 │
 ├── api-gateway/
+│   ├── src/
+│   ├── Dockerfile
+│   └── pom.xml
+│
 ├── auth-service/
 ├── drug-catalog-service/
 ├── inventory-service/
@@ -110,28 +155,45 @@ backend/
 ├── qc-service/
 ├── supplier-service/
 │
-├── docs/
 ├── images/
+│   └── backend_architecture.png
+│
 ├── .gitignore
 └── README.md
 ```
 
-## Quick Start
+Each Java service has its own Maven build configuration. The notification service uses Node.js and npm.
+
+## ⚡ Getting Started
+
+### Prerequisites
+
+Install the following tools before running the backend locally:
+
+- Java 17
+- Apache Maven
+- Node.js 22
+- npm
+- Docker Desktop
+- Git
+- PostgreSQL for database-dependent services
 
 ### 1. Clone the repository
 
 ```bash
 git clone https://github.com/MuseDevOps-Labs/backend.git
+
 cd backend
 ```
 
 ### 2. Build a Java microservice
 
-Example using the authentication service:
+Example: Authentication Service.
 
 ```bash
 cd auth-service
-mvn clean package
+
+mvn clean verify
 ```
 
 ### 3. Run a Java microservice
@@ -140,80 +202,126 @@ mvn clean package
 mvn spring-boot:run
 ```
 
+Use the relevant service configuration and environment variables before starting database-dependent applications.
+
 ### 4. Run the notification service
 
 ```bash
-cd ../notification-service
-npm install
+cd notification-service
+
+npm ci
+
+npm test
+
 npm start
 ```
 
-Use each service's configuration and environment variables when running it locally.
+## 🐳 Docker
 
-## Docker
+Each microservice has an independent Dockerfile.
 
 ### Build a Java service image
 
-From the relevant service directory:
+From the repository root:
 
 ```bash
-docker build -t zenpharma-auth-service .
+docker build
+  -t zenpharma-auth-service:local
+  ./auth-service
 ```
 
 ### Run the container
 
 ```bash
-docker run -d \
-  --name zenpharma-auth-service \
-  -p 8081:8081 \
-  zenpharma-auth-service
+docker run -d
+  --name zenpharma-auth-service
+  -p 8081:8081
+  zenpharma-auth-service:local
 ```
 
 ### Build the notification service
 
 ```bash
-cd notification-service
-docker build -t zenpharma-notification-service .
+docker build
+  -t zenpharma-notification-service:local
+  ./notification-service
 ```
 
 ### Run the notification container
 
 ```bash
-docker run -d \
-  --name zenpharma-notification-service \
-  -p 3000:3000 \
-  zenpharma-notification-service
+docker run -d
+  --name zenpharma-notification-service
+  -p 3000:3000
+  zenpharma-notification-service:local
 ```
 
-## CI/CD Pipeline
+## 🔄 CI/CD Pipeline
 
-The backend uses GitHub Actions to automate application validation, testing, security checks, and container image publishing.
+GitHub Actions automates application validation, testing, security analysis, and container delivery.
 
-The reusable Java build workflow is located at:
+The repository uses a reusable Java workflow:
 
 ```text
 .github/workflows/_java-build.yml
 ```
 
-The configured pipeline includes:
+### CI/CD workflow
 
-1. Source code checkout.
-2. Java and Maven setup.
-3. Application compilation.
-4. Unit and integration testing.
-5. Code coverage reporting.
-6. SonarCloud code quality analysis.
-7. OWASP Dependency-Check.
-8. Trivy security scanning.
-9. Docker image build.
-10. Container image signing using Cosign.
-11. AWS authentication through GitHub Actions OIDC.
-12. Amazon ECR image publishing.
-13. GitOps repository update.
+```mermaid
+flowchart TD
+    A["Developer Push / Pull Request"]
+    B["GitHub Actions"]
+    C["Java / Maven Build"]
+    D["Automated Tests"]
+    E["SonarCloud Analysis"]
+    F["OWASP Dependency-Check"]
+    G["Trivy Security Scan"]
+    H["Docker Image Build"]
+    I["Cosign Image Signing"]
+    J["AWS OIDC Authentication"]
+    K["Amazon ECR"]
+    L["GitOps Repository"]
+    M["Argo CD"]
+    N["Amazon EKS"]
 
-### Container Image Tagging
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    I --> J
+    J --> K
+    K --> L
+    L --> M
+    M --> N
+```
 
-Images use Git commit-based tags:
+### Pipeline stages
+
+| Stage               | Tool                   | Purpose                            |
+| ------------------- | ---------------------- | ---------------------------------- |
+| Build               | Maven                  | Compile Java applications          |
+| Testing             | JUnit / Mockito / Jest | Validate application behavior      |
+| Code Quality        | SonarCloud             | Analyze code quality               |
+| Dependency Scanning | OWASP Dependency-Check | Detect vulnerable dependencies     |
+| Container Scanning  | Trivy                  | Identify container vulnerabilities |
+| Image Build         | Docker                 | Package applications               |
+| Image Signing       | Cosign                 | Sign container images              |
+| AWS Authentication  | GitHub OIDC            | Authenticate to AWS                |
+| Image Publishing    | Amazon ECR             | Store container images             |
+| Continuous Delivery | Argo CD                | Synchronize Kubernetes deployments |
+
+Actual publishing and deployment depend on the relevant workflow configuration, permissions, and deployment conditions.
+
+## ☁️ AWS Container Registry
+
+Amazon Elastic Container Registry (ECR) stores the Docker images for the backend microservices.
+
+The project uses Git commit-based image tags:
 
 ```text
 sha-<commit-sha>
@@ -225,131 +333,161 @@ Example:
 sha-f6bfdd8
 ```
 
-### AWS Container Registry
-
-The backend service images are stored in Amazon ECR.
-
-AWS Region:
+Example ECR image reference:
 
 ```text
-eu-north-1
+< AWS_ACCOUNT_ID >.dkr.ecr.eu-north-1.amazonaws.com/auth-service:sha-<commit-sha>
 ```
 
-AWS account:
+AWS authentication uses GitHub Actions OpenID Connect (OIDC), avoiding the need for long-lived AWS access keys in CI/CD workflows.
 
-```text
-426197263065
-```
+**AWS Region:** `eu-north-1`
 
-Example ECR image:
+## ☸️ Kubernetes & Amazon EKS
 
-```text
-426197263065.dkr.ecr.eu-north-1.amazonaws.com/auth-service:sha-<commit-sha>
-```
+The backend services are designed for Kubernetes deployment on Amazon EKS.
 
-AWS authentication uses GitHub OIDC federation instead of long-lived AWS access keys.
+| Component             | Configuration |
+| --------------------- | ------------- |
+| Cloud Provider        | AWS           |
+| Kubernetes Platform   | Amazon EKS    |
+| Region                | eu-north-1    |
+| Development Namespace | dev           |
+| Container Registry    | Amazon ECR    |
+| Deployment Packaging  | Helm          |
+| Continuous Delivery   | Argo CD       |
 
-## Kubernetes Deployment
+### Useful Kubernetes commands
 
-The backend microservices are deployed to Amazon EKS.
-
-| Configuration         | Value              |
-| --------------------- | ------------------ |
-| AWS Region            | eu-north-1         |
-| EKS Cluster           | pharma-dev-cluster |
-| Kubernetes Namespace  | dev                |
-| Container Registry    | Amazon ECR         |
-| Deployment Management | Helm               |
-| Continuous Delivery   | Argo CD            |
-
-### Verify Kubernetes resources
+List backend pods:
 
 ```bash
 kubectl get pods -n dev
 ```
 
+List deployments:
+
 ```bash
 kubectl get deployments -n dev
 ```
+
+List services:
 
 ```bash
 kubectl get services -n dev
 ```
 
-### Check application logs
+Inspect application logs:
 
 ```bash
 kubectl logs -n dev deployment/auth-service
 ```
 
-### Check Argo CD applications
+List Argo CD applications:
 
 ```bash
 kubectl get applications -n argocd
 ```
 
-Expected deployment state:
+These commands assume the cluster is available and your Kubernetes context is correctly configured.
 
-```text
-Sync Status: Synced
-Health Status: Healthy
-```
+## 🔁 GitOps Integration
 
-## GitOps Integration
+The backend repository is responsible for application development and CI/CD.
 
-The backend deployment configuration is maintained in a separate GitOps repository.
+The separate GitOps repository manages Kubernetes application deployment configuration.
 
 **GitOps Repository:**
 
 https://github.com/MuseDevOps-Labs/gitops
 
-The deployment workflow uses:
+### Deployment process
 
-- Argo CD for continuous delivery.
-- Helm for Kubernetes application configuration.
-- Environment-specific deployment values.
-- Git as the source of truth.
-- Automated image tag updates from CI/CD.
+1. Developers push application changes to the backend repository.
+2. GitHub Actions executes the relevant CI/CD workflow.
+3. Application tests and security checks are performed.
+4. Docker images are built and published to Amazon ECR when publishing is enabled.
+5. The intended image version is reflected in the GitOps configuration.
+6. Argo CD monitors the GitOps repository.
+7. Helm renders the Kubernetes manifests.
+8. Argo CD reconciles the desired state on Amazon EKS.
 
-## ZenPharma Ecosystem
+Git remains the source of truth for deployment configuration.
 
-ZenPharma is organized into separate repositories:
+## 🔐 Security & DevSecOps
 
-| Repository                                          | Responsibility                                  |
-| --------------------------------------------------- | ----------------------------------------------- |
-| backend                                             | Backend microservices and CI/CD                 |
-| [gitops](https://github.com/MuseDevOps-Labs/gitops) | Kubernetes and Argo CD deployment configuration |
-| Infrastructure repository                           | Terraform and AWS infrastructure                |
-| Frontend repository                                 | React frontend application                      |
+Security is integrated into the application delivery lifecycle.
 
-## Security Practices
+### Implemented security tooling
 
-- AWS authentication using GitHub Actions OIDC.
-- No long-lived AWS access keys in CI/CD.
-- Dependency vulnerability scanning.
-- Container image scanning with Trivy.
-- Container image signing with Cosign.
-- Code quality analysis with SonarCloud.
-- Kubernetes secrets managed through AWS Secrets Manager and External Secrets Operator.
-- Private database networking.
-- GitOps-based deployment management.
+- **GitHub OIDC:** Short-lived AWS authentication for GitHub Actions.
+- **IAM:** Identity and permission management for AWS resources.
+- **Trivy:** Container vulnerability scanning.
+- **OWASP Dependency-Check:** Dependency vulnerability analysis.
+- **SonarCloud:** Static code quality analysis.
+- **Cosign:** Container image signing.
 
-## Project Goal
+### Security principles
 
-The goal of ZenPharma is to demonstrate practical AWS DevOps and Platform Engineering skills through a cloud-native microservices application.
+- Avoid storing AWS access keys in source code.
+- Never commit database credentials or application secrets.
+- Use least-privilege IAM permissions.
+- Scan application dependencies and container images.
+- Keep production configuration separate from development configuration.
+- Use controlled deployment permissions.
 
-The project brings together:
+## 🌿 Development Workflow
+
+The project uses branches to organize development and integration.
+
+| Branch       | Purpose                     |
+| ------------ | --------------------------- |
+| `feat-*`     | New features                |
+| `fix-*`      | Bug fixes                   |
+| `chore-*`    | Maintenance                 |
+| `develop`    | Development and integration |
+| `release/**` | Release preparation         |
+| `main`       | Stable branch               |
+
+Pull requests provide a review and validation point before changes are merged.
+
+## 🌐 ZenPharma Project Ecosystem
+
+ZenPharma is organized into separate repositories with clearly defined responsibilities.
+
+| Repository                                            | Responsibility                                    |
+| ----------------------------------------------------- | ------------------------------------------------- |
+| [Backend](https://github.com/MuseDevOps-Labs/backend) | Backend microservices and CI/CD                   |
+| [GitOps](https://github.com/MuseDevOps-Labs/gitops)   | Helm charts, Kubernetes configuration and Argo CD |
+
+The frontend and infrastructure repositories are maintained separately as part of the wider ZenPharma platform.
+
+## 🎯 Project Objectives
+
+This project demonstrates practical experience in:
 
 - Microservices architecture.
-- Infrastructure as Code with Terraform.
+- Java and Spring Boot development.
+- Node.js application development.
+- REST API design and gateway routing.
+- PostgreSQL integration.
 - Docker containerization.
+- Automated testing and code quality.
+- DevSecOps and vulnerability scanning.
+- GitHub Actions CI/CD.
+- AWS IAM and GitHub OIDC.
+- Amazon ECR and Amazon EKS.
 - Kubernetes orchestration.
-- AWS cloud infrastructure.
-- Automated CI/CD pipelines.
-- GitOps continuous delivery.
-- DevSecOps and container security.
-- Monitoring and application health checks.
+- Helm-based deployments.
+- GitOps with Argo CD.
+- Infrastructure automation with Terraform.
 
 ---
 
-**Building a healthier tomorrow with ZenPharma.**
+## 👨‍💻 Project
+
+**ZenPharma — Medicine Manufacturing Management System**
+
+Developed as a cloud-native engineering project demonstrating modern backend development, AWS DevOps, Platform Engineering, and DevSecOps practices.
+
+**Building a healthier tomorrow with cloud-native engineering.**
