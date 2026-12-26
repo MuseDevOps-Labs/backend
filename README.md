@@ -5,7 +5,7 @@
 ### Cloud-Native Pharmaceutical Management Platform
 
 <p align="center">
-  <img src="images/backend_architecture.png" alt="ZenPharma Backend: Java and Node.js microservices on AWS EKS" width="100%">
+  <img src="images/backend_architecture.webp" alt="ZenPharma Backend: Java and Node.js microservices on AWS EKS" width="100%">
 </p>
 
 **Java 17 · Spring Boot · Node.js · PostgreSQL · Docker · Kubernetes · AWS · GitHub Actions · Argo CD**
@@ -225,34 +225,34 @@ Each microservice has an independent Dockerfile.
 From the repository root:
 
 ```bash
-docker build 
-  -t zenpharma-auth-service:local 
+docker build
+  -t zenpharma-auth-service:local
   ./auth-service
 ```
 
 ### Run the container
 
 ```bash
-docker run -d 
-  --name zenpharma-auth-service 
-  -p 8081:8081 
+docker run -d
+  --name zenpharma-auth-service
+  -p 8081:8081
   zenpharma-auth-service:local
 ```
 
 ### Build the notification service
 
 ```bash
-docker build 
-  -t zenpharma-notification-service:local 
+docker build
+  -t zenpharma-notification-service:local
   ./notification-service
 ```
 
 ### Run the notification container
 
 ```bash
-docker run -d 
-  --name zenpharma-notification-service 
-  -p 3000:3000 
+docker run -d
+  --name zenpharma-notification-service
+  -p 3000:3000
   zenpharma-notification-service:local
 ```
 
